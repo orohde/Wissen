@@ -41,6 +41,7 @@ Wissen! ist die Schwester von [Ordnung!](https://github.com/orohde/Ordnung) (Dok
 - **Lesebreite und Schriftgröße** per Schieber, je Konto gemerkt. Hell und dunkel.
 - **REST-API und MCP.** Alles, was die Oberfläche kann, geht auch per API (ausprobierbar unter `/api/docs`). Für KI-Assistenten gibt es einen MCP-Endpunkt unter `/api/mcp`. Wer mitbekommen will, was sich ändert, hört auf `/api/events` (Server-Sent Events, nur das Thema, nie der Inhalt) – so zieht auch die Oberfläche in jedem offenen Tab von selbst nach. Schlüssel legst du unter *Einstellungen → Verbindungen* an, nur lesend oder lesend und schreibend; ein lesender Schlüssel darf auch das Archiv fragen.
 - **Zweiter Faktor** für die Anmeldung, auf Wunsch Pflicht für den Zugang von außen.
+- **Deine Farbe.** Jedes Konto wählt seine Akzentfarbe unter *Einstellungen → Allgemein* – Lagune als Vorgabe, neun weitere zur Wahl, gleich in allen Programmen der [Familien-Suite](https://worldgate.de/familie/).
 
 <table>
 <tr><td><img src="docs/screenshots/de/02-seite.jpg" alt="Eine Seite mit Hinweiskasten und Tabelle"></td><td><img src="docs/screenshots/de/03-suche.jpg" alt="Volltextsuche über Seiten und PDFs"></td></tr>

@@ -138,6 +138,7 @@ class SecurityChange(BaseModel):
 class TreePrefs(BaseModel):
     tree_open: list[str] | None = Field(None, max_length=5000)
     language: str | None = Field(None, max_length=5)
+    accent: str | None = Field(None, max_length=20, description="colour of the look: one of palette.css, '' = the app's own")
     editor: str | None = Field(None, max_length=10)
     zoom: int | None = Field(None, description="text size of pages in percent")
     width: int | None = Field(None, description="reading width in percent of the window")
@@ -697,6 +698,7 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
                 "is_admin": user.is_admin, "areas": allowed_areas(user),
                 "write_areas": [a for a in allowed_areas(user) if user.can_write(a)],
                 "language": app.state.prefs.get(user.name)["language"],
+                "accent": app.state.prefs.get(user.name)["accent"],
                 "editor": app.state.prefs.get(user.name)["editor"],
                 "zoom": app.state.prefs.get(user.name)["zoom"], "width": app.state.prefs.get(user.name)["width"],
                 "shelves": app.state.prefs.get(user.name)["shelves"]}
@@ -710,6 +712,11 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         if body.language is not None:
             try:
                 app.state.prefs.set_language(user.name, body.language)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if body.accent is not None:
+            try:
+                app.state.prefs.set_accent(user.name, body.accent)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
         if body.editor is not None:

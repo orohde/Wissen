@@ -43,6 +43,7 @@ Wissen! is the sister of [Ordnung!](https://github.com/orohde/Ordnung) (document
 - **Reading width and text size** by slider, remembered per account. Light and dark.
 - **REST API and MCP.** Everything the interface can do works over the API as well (try it under `/api/docs`). For AI assistants there is an MCP endpoint at `/api/mcp`. To follow changes, listen to `/api/events` (Server-Sent Events, only the topic, never the content) – that is how every open tab of the interface keeps up by itself. Keys are made under *Settings → Connections*, read-only or read and write; a read-only key may also ask the archive.
 - **Second factor** for signing in, mandatory for access from outside if you like.
+- **Your colour.** Every account picks its accent colour under *Settings → General* – lagoon by default, nine more to choose from, the same in all apps of the [family suite](https://worldgate.de/en/family/).
 
 <table>
 <tr><td><img src="docs/screenshots/en/02-seite.jpg" alt="A page with a callout and a table"></td><td><img src="docs/screenshots/en/03-suche.jpg" alt="Full-text search over pages and PDFs"></td></tr>
