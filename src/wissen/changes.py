@@ -32,6 +32,7 @@ ROUTE_TOPICS: tuple[tuple[str, tuple[str, ...] | None], ...] = (
     ("/api/ai/test", None), ("/api/security/test", None), ("/api/update/check", None),
     ("/api/documents/", ("docs",)),     # the edit lock's heartbeat is left out in topics_for
     ("/api/inbox/", ("inbox", "docs")),  # filing puts a document into the archive
+    ("/api/photos/", ("docs",)),
     ("/api/pages", ("docs",)), ("/api/trash/", ("docs",)), ("/api/folders", ("docs",)),
     ("/api/areas", ("docs",)), ("/api/tags/", ("docs",)), ("/api/rescan", ("docs",)),
     ("/api/storage", ("docs",)), ("/api/text-errors/", ("docs",)),

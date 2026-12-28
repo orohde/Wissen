@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import hashlib
 import logging
@@ -12,6 +13,7 @@ import re
 import shutil
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -28,8 +30,9 @@ from .apikeys import ApiKeyStore, KeyError_
 from .auth import (User, client_ip, cookie_name, current_user, is_external, is_https,
                    require_admin, session_token)
 from .config import Settings, load_settings
-from . import ask, auftrag, docops, links
+from . import ask, auftrag, docops, links, photos
 from .docops import DocOpError
+from .dran import SYSTEM as MAINTENANCE_SYSTEM, TEXT_CHARS as MAINTENANCE_CHARS, DranError, DranService, parse_tasks
 from .index import Index, on_disk, sha256_file
 from .pages import head_block, new_id, read_head, set_head
 from .prefs import PrefsStore
@@ -44,7 +47,6 @@ from .tags import TagError, TagStore
 from .inbox import INBOX_NAME, InboxError, InboxService
 from .toc import TocStore
 from .ordnung import OrdnungError, OrdnungService, remind as remind_deadlines
-from .vikunja import SYSTEM as MAINTENANCE_SYSTEM, TEXT_CHARS as MAINTENANCE_CHARS, VikunjaError, VikunjaService, parse_tasks
 from .textextract import extract, render_thumb, tesseract_available
 from .users import UserError, UserStore
 from .versions import Locked, Locks, VersionError, Versions, diff
@@ -62,6 +64,8 @@ MEDIA_TYPES = {
     "jpeg": "image/jpeg",
     "gif": "image/gif",
     "webp": "image/webp",
+    "heic": "image/heic",
+    "heif": "image/heif",
     "svg": "image/svg+xml",
     "txt": "text/plain; charset=utf-8",
 }
@@ -260,12 +264,11 @@ class ReadingIn(BaseModel):
     done: bool | None = None
 
 
-class VikunjaChange(BaseModel):
+class DranChange(BaseModel):
     url: str | None = Field(None, max_length=300)
     token: str | None = Field(None, max_length=500)
     clear_token: bool = False
-    project_id: int | None = Field(None, ge=0)
-    project_title: str | None = Field(None, max_length=200)
+    who: str | None = Field(None, max_length=20, description='person id in Dran!, "*" = everybody, "" = whoever wants it')
 
 
 class OrdnungChange(BaseModel):
@@ -317,7 +320,8 @@ class HaushalteIn(BaseModel):
 
 class MaintenanceTask(BaseModel):
     title: str = Field(min_length=1, max_length=250)
-    every_days: int | None = Field(None, ge=1, le=3660)
+    every: int | None = Field(None, ge=1, le=366, description="comes back every n units; without it a single task")
+    unit: str = Field("month", pattern="^(day|week|month|year)$")
     due: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     note: str = Field("", max_length=1000)
     page: int | None = Field(None, ge=1)
@@ -362,7 +366,11 @@ def _worker(app: FastAPI, stop: threading.Event) -> None:
                 index: Index = app.state.index
                 scanned = index.scan()
                 log.info("scan: %s", scanned)
-                if scanned.get("added") or scanned.get("updated") or scanned.get("removed"):
+                pictures = index.sync_photos()
+                if pictures:
+                    log.info("photos: %s added, changed or removed", pictures)
+                    photos.prune_cache(app.state.photo_cache, index.photo_keys())
+                if scanned.get("added") or scanned.get("updated") or scanned.get("removed") or pictures:
                     app.state.changes.notify("docs", "inbox")   # changed outside: Finder, sync, _Eingang
                 purged = docops.purge_trash(index.archive, app.state.storage.load().trash_days)
                 if purged:
@@ -421,6 +429,8 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         stop.set()
         app.state.changes.closing.set()          # open event streams end
         app.state.wake.set()
+        for pool in app.state.photo_pools.values():
+            pool.shutdown(wait=False, cancel_futures=True)
 
     app = FastAPI(
         title="Wissen!",
@@ -437,6 +447,10 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
     extra_roots = [r for r in os.environ.get("WISSEN_BROWSE_ROOTS", "").split(",") if r]
     app.state.storage = StorageService(settings.data / "storage.json", settings.archive, extra_roots)
     app.state.index = Index(settings.db_path, app.state.storage.archive())
+    app.state.photo_cache = settings.data / "photos"
+    # few at a time, so a folder with thousands of new pictures leaves the server free for the rest;
+    # the big view has its own turn and does not queue behind the thumbnails
+    app.state.photo_pools = {"thumb": ThreadPoolExecutor(2, "thumb"), "preview": ThreadPoolExecutor(1, "preview")}
     app.state.users = UserStore(settings.users_path)
     app.state.sessions = SessionStore(settings.data / "sessions.json")
     app.state.security = SecurityStore(settings.data / "security.json")
@@ -484,7 +498,7 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         return functools.partial(extract, ocr=config.ocr, lang=config.ocr_lang, max_ocr_pages=config.ocr_max_pages)
     app.state.make_extractor = make_extractor
     inbox_env = os.environ.get("WISSEN_INBOX", "").strip()
-    app.state.vikunja = VikunjaService(settings.data / "vikunja.json")
+    app.state.dran = DranService(settings.data / "dran.json")
     app.state.ordnung = OrdnungService(settings.data / "ordnung.json")
     app.state.fristen_sent = settings.data / "fristen.json"
     app.state.reminded = ""
@@ -803,26 +817,25 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         """Content hashes of the PDFs that have a table of contents (for the shelf)."""
         return sorted(app.state.toc.known() & set(app.state.index.shas(allowed_areas(user))))
 
-    # ------------------------------------------------------------- vikunja
+    # ------------------------------------------------------------- dran!
 
-    @app.get("/api/vikunja", tags=["vikunja"])
-    def get_vikunja(user: User = Depends(require_admin)):
-        return app.state.vikunja.load().public()
+    @app.get("/api/dran", tags=["dran"])
+    def get_dran(user: User = Depends(require_admin)):
+        return app.state.dran.load().public()
 
-    @app.put("/api/vikunja", tags=["vikunja"])
-    def put_vikunja(body: VikunjaChange, user: User = Depends(require_admin)):
+    @app.put("/api/dran", tags=["dran"])
+    def put_dran(body: DranChange, user: User = Depends(require_admin)):
         try:
-            return app.state.vikunja.update(body.url, body.token, body.project_id, body.project_title,
-                                            body.clear_token).public()
-        except VikunjaError as exc:
+            return app.state.dran.update(body.url, body.token, body.who, body.clear_token).public()
+        except DranError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.get("/api/vikunja/projects", tags=["vikunja"])
-    def vikunja_projects(user: User = Depends(require_admin)):
-        """The projects the token can see – also the connection test."""
+    @app.get("/api/dran/people", tags=["dran"])
+    def dran_people(user: User = Depends(require_admin)):
+        """Who can get the work – also the connection test."""
         try:
-            return app.state.vikunja.projects()
-        except VikunjaError as exc:
+            return app.state.dran.people()
+        except DranError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # ------------------------------------------------------------- ordnung!
@@ -1041,7 +1054,7 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
             result["felder"] = _apply_felder(user, body.felder, "ki")
         return result
 
-    @app.post("/api/documents/{doc_id}/maintenance", tags=["vikunja"])
+    @app.post("/api/documents/{doc_id}/maintenance", tags=["dran"])
     def maintenance_suggest(doc_id: str, user: User = Depends(current_user)):
         """The AI reads the recurring maintenance of a manual or cheat sheet; nothing is created yet."""
         doc = _doc_or_404(doc_id, user)
@@ -1064,25 +1077,28 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"tasks": parse_tasks(answer.text)}
 
-    @app.post("/api/documents/{doc_id}/maintenance/create", tags=["vikunja"])
+    @app.post("/api/documents/{doc_id}/maintenance/create", tags=["dran"])
     def maintenance_create(doc_id: str, body: MaintenanceIn, user: User = Depends(current_user)):
-        """Create the confirmed tasks in the chosen Vikunja project, each pointing back to the document."""
+        """Create the confirmed work in Dran! – routines and single tasks, each pointing back to the document."""
         doc = _doc_or_404(doc_id, user)
         if not [a for a in allowed_areas(user) if user.can_write(a)]:
             raise HTTPException(status_code=403, detail="no write access")
         link = body.link if re.match(r"^https?://", body.link or "") else ""
         made, failed = [], []
         for task in body.tasks:
-            lines = [task.note] if task.note else []
-            if link:
-                lines.append(f"Aus Wissen!: [{doc['title']}{f', S. {task.page}' if task.page else ''}]({link})")
-            due = date.fromisoformat(task.due) if task.due else None
+            page = task.page if doc["ext"] == "pdf" else None
+            label = doc["title"] + (f", S. {page}" if page else "")
             try:
-                made.append(app.state.vikunja.create_task(task.title, "\n\n".join(lines), due, task.every_days))
-            except VikunjaError as exc:
+                start = date.fromisoformat(task.due).isoformat() if task.due else None
+                made.append(app.state.dran.create(
+                    task.title, task.note, start, task.every, task.unit, ref=doc["id"], label=label,
+                    link=f"{link}/{page}" if link and page else link))
+            except DranError as exc:
                 failed.append({"title": task.title, "error": str(exc)})
-                if any(w in str(exc) for w in ("token", "reached", "set up", "project")):   # the rest would fail alike
+                if exc.fatal:           # the rest would fail alike
                     break
+            except ValueError:          # 31 February
+                failed.append({"title": task.title, "error": "not a date"})
         return {"created": made, "failed": failed}
 
     @app.get("/api/qr", tags=["archive"])
@@ -1330,7 +1346,7 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
                 "ocr": app.state.system.load().ocr and tesseract_available(),
                 "ask": app.state.ai.load().enabled,
                 "inbox": _inbox_count(user),
-                "vikunja": app.state.vikunja.load().public()["ready"],
+                "dran": app.state.dran.load().public()["ready"],
                 "ordnung": app.state.ordnung.load().public()["ready"],
                 "ai_areas": _ai_areas(user)}
 
@@ -1439,6 +1455,79 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
     def tree(areas: str | None = Query(None, description="comma-separated areas"),
              user: User = Depends(current_user)):
         return app.state.index.tree(pick_areas(user, areas))
+
+    # ----------------------------------------------------------- photos
+
+    @app.get("/api/photos", tags=["photos"])
+    def photo_list(folder: str = Query("", max_length=1000),
+                   areas: str | None = Query(None, description="comma-separated areas"),
+                   user: User = Depends(current_user)):
+        """The pictures lying in a folder, by name, and the folders below it that hold some.
+
+        Their files are never changed. Pictures of a page (`<Seite>.assets/`) are not listed."""
+        chosen, folder, index = pick_areas(user, areas), folder.strip("/"), app.state.index
+        return {
+            "folder": folder,
+            "items": [{"key": p["key"], "name": p["name"], "area": p["area"], "width": p["width"], "height": p["height"],
+                       "size": p["size"], "taken": p["taken"] or None, "broken": bool(p["error"])}
+                      for p in index.photos_in(chosen, folder)],
+            "folders": index.photo_folders(chosen, folder),
+        }
+
+    def _photo_or_404(key: str, user: User) -> tuple[dict, Path]:
+        photo = app.state.index.photo(key, allowed_areas(user))
+        if not photo:
+            raise HTTPException(status_code=404, detail="photo not found")
+        root = app.state.index.archive.resolve()
+        path = on_disk(root, photo["path"]).resolve()
+        if (root / photo["area"]).resolve() not in path.parents or not path.is_file():
+            raise HTTPException(status_code=404, detail="file not found")
+        return photo, path
+
+    async def _small(key: str, kind: str, edge: int, user: User) -> FileResponse:
+        # waiting for a turn must not occupy the threads that answer everything else
+        loop = asyncio.get_running_loop()
+        _, path = await loop.run_in_executor(None, _photo_or_404, key, user)
+        target = photos.cache_path(app.state.photo_cache, kind, key)
+        if not target.exists():
+            try:
+                await loop.run_in_executor(app.state.photo_pools[kind], photos.render, path, edge, target)
+            except Exception as exc:  # noqa: BLE001 - damaged, or no picture at all
+                raise HTTPException(status_code=404, detail="no preview") from exc
+        # the key changes with the file, so the browser may keep it
+        return FileResponse(target, media_type="image/jpeg",
+                            headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+    @app.get("/api/photos/{key}/thumb", tags=["photos"])
+    async def photo_thumb(key: str, user: User = Depends(current_user)):
+        """A small picture for the gallery (cached in the data folder)."""
+        return await _small(key, "thumb", photos.THUMB_EDGE, user)
+
+    @app.get("/api/photos/{key}/preview", tags=["photos"])
+    async def photo_preview(key: str, user: User = Depends(current_user)):
+        """The picture for the big view, as JPEG – also of a HEIC file, which most browsers cannot show."""
+        return await _small(key, "preview", photos.PREVIEW_EDGE, user)
+
+    @app.get("/api/photos/{key}/file", tags=["photos"])
+    def photo_file(key: str, download: bool = False, user: User = Depends(current_user)):
+        """The original, untouched."""
+        photo, path = _photo_or_404(key, user)
+        ext = path.suffix.lstrip(".").lower()
+        return FileResponse(path, media_type=MEDIA_TYPES.get(ext, "application/octet-stream"), filename=photo["name"],
+                            content_disposition_type="attachment" if download else "inline", headers=file_headers(ext))
+
+    @app.post("/api/photos/{key}/trash", tags=["photos"])
+    def photo_trash(key: str, user: User = Depends(current_user)):
+        """Into the trash, from where it can be put back like a page."""
+        photo, _ = _photo_or_404(key, user)
+        if not user.can_write(photo["area"]):
+            raise HTTPException(status_code=403, detail="no write access")
+        try:
+            trash_path = docops.trash(app.state.index.archive, photo)
+        except DocOpError as exc:
+            raise _op(exc) from exc
+        app.state.index.sync_photos(photo["path"].rsplit("/", 1)[0])
+        return {"trash_path": trash_path}
 
     @app.get("/api/documents", tags=["archive"])
     def documents(
@@ -1859,6 +1948,8 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         old_prefix, new_prefix = f"{body.area}/{folder}", f"{to_area}/{to_folder}"
         moved = {d["path"]: new_prefix + d["path"][len(old_prefix):] for d in olds}
         index.refresh(list(moved.values()), list(moved))
+        index.sync_photos(old_prefix)
+        index.sync_photos(new_prefix)
         for doc in olds:
             new = index.by_path(moved[doc["path"]], [to_area])
             if new and new["id"] != doc["id"]:
@@ -1935,6 +2026,12 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
             rel = docops.restore(app.state.index.archive, body.trash_path, user.can_write)
         except DocOpError as exc:
             raise _op(exc) from exc
+        if photos.is_photo(rel):
+            folder, _, name = rel.rpartition("/")
+            app.state.index.sync_photos(folder)
+            area, _, inside = folder.partition("/")
+            return {"path": rel, "area": area, "folder": inside, "name": name, "title": name,
+                    "id": "", "ext": name.rpartition(".")[2].lower(), "photo": True}
         return _changed(user, rel)
 
     @app.post("/api/trash/purge", tags=["write"])

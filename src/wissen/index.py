@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from . import photos
 from .pages import ASSET_SUFFIX, read_head
 
 MIN_ID_LEN = 6
@@ -180,6 +181,7 @@ class Index:
         self.archive = archive
         self._scan_lock = threading.Lock()
         self._text_lock = threading.Lock()
+        self._photo_lock = threading.Lock()
         self._migrate()
 
     def connect(self) -> sqlite3.Connection:
@@ -202,6 +204,7 @@ class Index:
                 ).fetchall():
                     con.execute(f'DROP TABLE IF EXISTS "{name}"')
             con.executescript(SCHEMA)
+            con.executescript(photos.SCHEMA)
             con.execute(
                 "INSERT INTO meta(key, value) VALUES('schema', ?) "
                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -375,6 +378,96 @@ class Index:
                 _set_meta(con, key, value)
             con.commit()
         return result
+
+    # ---------------------------------------------------------------- photos
+
+    def _iter_photos(self, start: Path):
+        """Pictures below ``start`` – not the ones of a page (``.assets``), not in hidden or special folders."""
+        for dirpath, dirnames, filenames in os.walk(start):
+            here = Path(dirpath)
+            top = here == self.archive
+            dirnames[:] = sorted(
+                d for d in dirnames
+                if not d.startswith(".") and d not in SKIP_NAMES and not d.endswith(ASSET_SUFFIX)
+                and not (top and d.startswith(("_", "@", "#")))
+            )
+            if top:             # a picture in the archive's root belongs to no area
+                continue
+            for name in filenames:
+                full = here / name
+                # a link could lead into an area the reader may not see
+                if name.startswith(".") or not photos.is_photo(name) or full.is_symlink():
+                    continue
+                try:
+                    yield full, nfc(full.relative_to(self.archive).as_posix()), full.stat()
+                except FileNotFoundError:       # removed while we were looking
+                    continue
+
+    def sync_photos(self, under: str = "") -> int:
+        """Bring the list of pictures in step with the folders (only below ``under``, if given).
+
+        Returns how many were added, changed or removed. Only the head of a new file is read, and
+        outside of a transaction, so a folder with thousands of pictures holds nobody up.
+        """
+        under = nfc(under).strip("/")
+        if not self.archive.is_dir():
+            raise FileNotFoundError(f"archive folder missing: {self.archive}")
+        with self._photo_lock:
+            with self.connect() as con:
+                known = {r["path"]: r["key"] for r in con.execute("SELECT path, key FROM photos")
+                         if not under or r["path"].startswith(under + "/")}
+            seen, rows, changed = set(), [], 0
+
+            def flush() -> None:
+                with self.connect() as con:
+                    con.executemany("INSERT OR REPLACE INTO photos VALUES(?,?,?,?,?,?,?,?,?,?,?)", rows)
+                rows.clear()
+
+            for full, rel, stat in self._iter_photos(on_disk(self.archive, under) if under else self.archive):
+                seen.add(rel)
+                key = photos.photo_key(rel, stat.st_size, stat.st_mtime_ns)
+                if known.get(rel) == key:
+                    continue
+                area, folder = split_path(rel)
+                rows.append((rel, area, folder, rel.rsplit("/", 1)[-1], key, stat.st_size, stat.st_mtime_ns,
+                             *photos.examine(full)))
+                changed += 1
+                if len(rows) >= 200:
+                    flush()
+            flush()
+            gone = [(path,) for path in known if path not in seen]
+            with self.connect() as con:
+                con.executemany("DELETE FROM photos WHERE path=?", gone)
+        return changed + len(gone)
+
+    def photo_keys(self) -> set[str]:
+        with self.connect() as con:
+            return {r[0] for r in con.execute("SELECT key FROM photos")}
+
+    def photos_in(self, areas: list[str], folder: str) -> list[dict]:
+        """The pictures that lie directly in this folder, in the order of their names."""
+        marks = ",".join("?" * len(areas))
+        with self.connect() as con:
+            return [dict(r) for r in con.execute(
+                f"SELECT * FROM photos WHERE area IN ({marks}) AND folder = ? ORDER BY name COLLATE NATSORT, area",
+                [*areas, nfc(folder)])]
+
+    def photo_folders(self, areas: list[str], below: str = "") -> list[dict]:
+        """Folders holding pictures (below ``below``, not itself): folder, how many, and one as the cover."""
+        marks, below = ",".join("?" * len(areas)), nfc(below)
+        with self.connect() as con:
+            rows = con.execute(
+                f"""SELECT folder, COUNT(*) AS count, key AS cover, MIN((error != '') || name) FROM photos
+                    WHERE area IN ({marks}) AND (? = '' OR folder LIKE ? ESCAPE '\\') GROUP BY folder""",
+                [*areas, below, _like_escape(below) + "/%"]).fetchall()
+        return sorted(({"folder": r["folder"], "count": r["count"], "cover": r["cover"]} for r in rows),
+                      key=lambda f: natural_key(f["folder"]))
+
+    def photo(self, key: str, areas: list[str]) -> dict | None:
+        marks = ",".join("?" * len(areas))
+        with self.connect() as con:
+            row = con.execute(f"SELECT * FROM photos WHERE key = ? AND area IN ({marks})", [key, *areas]).fetchone()
+        return dict(row) if row else None
 
     # ------------------------------------------------------------ text queue
 
@@ -559,6 +652,14 @@ class Index:
                     node["count"] += row["n"]
                     node["areas"].add(row["area"])
             node["own"] += row["n"]
+        for entry in self.photo_folders(areas):
+            node = root
+            node["photos"] = node.get("photos", 0) + entry["count"]
+            for part in filter(None, entry["folder"].split("/")):
+                node = node["children"].get(part)
+                if node is None:        # removed since the last scan
+                    break
+                node["photos"] = node.get("photos", 0) + entry["count"]
         return _finish(root)
 
     def documents(
@@ -796,6 +897,7 @@ def _finish(node: dict) -> dict:
         "path": node["path"],
         "count": node["count"],
         "own": node["own"],
+        "photos": node.get("photos", 0),     # pictures here and below
         "areas": sorted(node["areas"]),
         "children": [
             _finish(child)

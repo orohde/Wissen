@@ -29,6 +29,22 @@ const I18N = {
     "kind.pdfs": "Nur PDFs",
     "kind.page": "Seite",
     "kind.pdf": "PDF",
+    "ph.title": "Fotos",
+    "ph.folders": "Fotoordner",
+    "ph.kind": "Foto",
+    "ph.one": "1 Foto",
+    "ph.many": "{n} Fotos",
+    "ph.all": "alle zeigen",
+    "ph.open": "Ordner öffnen",
+    "ph.empty": "Im Ordner „{folder}“ liegen keine Fotos.",
+    "ph.prev": "Vorheriges Bild",
+    "ph.next": "Nächstes Bild",
+    "ph.close": "Schließen",
+    "ph.original": "Original laden",
+    "ph.broken": "Dieses Bild lässt sich nicht anzeigen.",
+    "ph.trash": "Löschen",
+    "ph.trashed": "„{name}“ liegt im Papierkorb.",
+    "err.photo not found": "Das Foto wurde nicht gefunden.",
     "page.source": "Markdown",
     "login.user": "Benutzer",
     "login.pass": "Passwort",
@@ -212,10 +228,6 @@ const I18N = {
     "toc.all.busy": "Inhalt {n} von {total}: {title} …",
     "toc.all.done": "{n} Inhaltsverzeichnisse erstellt.",
     "toc.all.stopped": "Nach {n} Heften angehalten:",
-    "err.Vikunja is not set up": "Vikunja ist noch nicht eingerichtet (Einstellungen → Verbindungen).",
-    "err.no Vikunja project chosen": "In den Einstellungen ist noch kein Vikunja-Projekt gewählt.",
-    "err.Vikunja refused the token": "Vikunja lehnt den Token ab – abgelaufen oder ohne die nötigen Rechte?",
-    "err.Vikunja cannot be reached": "Vikunja ist nicht erreichbar.",
     "err.address must start with https://": "Die Adresse muss mit https:// beginnen.",
     "err.only for PDFs": "Das geht nur bei PDFs.",
     "err.the text of this PDF is not read yet": "Der Text dieser PDF ist noch nicht gelesen – bitte gleich noch einmal versuchen.",
@@ -223,31 +235,35 @@ const I18N = {
     "err.this area is never sent to the AI": "Dieser Bereich geht nie an die KI (Einstellungen → KI).",
     "err.only links": "Nur Links sind erlaubt.",
     "err.unknown item": "Diese Datei liegt nicht mehr im Eingang.",
-    "mt.menu": "Wartung nach Vikunja",
+    "mt.menu": "Wartung nach Dran!",
     "mt.title": "Wartung: {title}",
     "mt.busy": "Die KI sucht die Wartungsarbeiten heraus …",
     "mt.none": "In diesem Dokument hat die KI keine wiederkehrenden Wartungsarbeiten gefunden.",
-    "mt.intro": "Anhaken, was du in Vikunja haben willst. Intervall und erster Termin lassen sich ändern; ohne Intervall wird es eine einmalige Aufgabe.",
+    "mt.intro": "Anhaken, was du in Dran! haben willst. Abstand und erster Termin lassen sich ändern. Mit Abstand wird es eine Routine, die ab dem Erledigen neu zählt, ohne eine einmalige Aufgabe.",
     "mt.every": "alle",
     "mt.first": "zuerst am",
     "mt.u.d": "Tage",
     "mt.u.w": "Wochen",
     "mt.u.m": "Monate",
     "mt.u.y": "Jahre",
-    "mt.create": "In Vikunja anlegen",
-    "mt.done": "{n} Aufgabe(n) in Vikunja angelegt.",
-    "mt.open": "In Vikunja öffnen",
-    "vk.title": "Aufgaben in Vikunja",
-    "vk.url": "Adresse",
-    "vk.token": "API-Token",
-    "vk.project": "Projekt für die Aufgaben",
-    "vk.save": "Speichern und prüfen",
-    "vk.token.set": "Ein Token ist hinterlegt. Leer lassen, um ihn zu behalten.",
-    "vk.token.none": "Noch kein Token hinterlegt.",
-    "vk.project.pick": "– Projekt wählen –",
-    "vk.ok": "Verbunden. Die Wartung landet im gewählten Projekt.",
-    "vk.pick": "Verbunden – jetzt noch das Projekt wählen.",
-    "vk.hint": "Wartung aus Anleitungen und Spickzetteln wird zu wiederkehrenden Aufgaben in Vikunja (Menü ⋯ → „Wartung nach Vikunja“). Den Token legst du in Vikunja unter Einstellungen → API-Tokens an, mit dem Recht, Aufgaben anzulegen und Projekte zu lesen.",
+    "mt.create": "In Dran! anlegen",
+    "mt.done": "{n} Einträge in Dran! angelegt.",
+    "mt.open": "In Dran! öffnen",
+    "err.Dran! is not set up": "Dran! ist noch nicht eingerichtet (Einstellungen → Verbindungen).",
+    "err.Dran! refused the key": "Dran! lehnt den Schlüssel ab. Vielleicht wurde er widerrufen?",
+    "err.the key for Dran! may only read": "Der Schlüssel für Dran! darf nur lesen, er braucht „Lesen und schreiben“.",
+    "err.Dran! cannot be reached": "Dran! ist nicht erreichbar.",
+    "mt.done.one": "Ein Eintrag in Dran! angelegt.",
+    "dr.title": "Aufgaben in Dran!",
+    "dr.hint": "Wartung aus Anleitungen und Spickzetteln wird zu Routinen und Aufgaben in Dran! (Menü ⋯ → „Wartung nach Dran!“). Den Schlüssel legst du in Dran! unter Einstellungen → Verbindungen an, mit dem Recht „Lesen und schreiben“. Er bleibt auf diesem Server.",
+    "dr.token": "API-Schlüssel",
+    "dr.who": "Wer kümmert sich?",
+    "dr.who.any": "Wer mag",
+    "dr.who.all": "Alle",
+    "dr.save": "Speichern und prüfen",
+    "dr.token.set": "Ein Schlüssel ist hinterlegt. Leer lassen, um ihn zu behalten.",
+    "dr.token.none": "Noch kein Schlüssel hinterlegt.",
+    "dr.ok": "Verbunden. Die Wartung landet jetzt in Dran!.",
     "cs.menu": "Spickzettel (KI)",
     "cs.busy": "Die KI liest „{title}“ und schreibt einen Spickzettel – das dauert etwa eine halbe Minute …",
     "qr.title": "QR-Aufkleber",
@@ -907,6 +923,22 @@ const I18N = {
     "kind.pdfs": "PDFs only",
     "kind.page": "Page",
     "kind.pdf": "PDF",
+    "ph.title": "Photos",
+    "ph.folders": "Photo folders",
+    "ph.kind": "Photo",
+    "ph.one": "1 photo",
+    "ph.many": "{n} photos",
+    "ph.all": "show all",
+    "ph.open": "Open folder",
+    "ph.empty": "There are no photos in the folder \"{folder}\".",
+    "ph.prev": "Previous picture",
+    "ph.next": "Next picture",
+    "ph.close": "Close",
+    "ph.original": "Download original",
+    "ph.broken": "This picture cannot be shown.",
+    "ph.trash": "Delete",
+    "ph.trashed": "\"{name}\" is in the trash.",
+    "err.photo not found": "The photo was not found.",
     "page.source": "Markdown",
     "login.user": "User",
     "login.pass": "Password",
@@ -1090,31 +1122,35 @@ const I18N = {
     "toc.all.busy": "Contents {n} of {total}: {title} …",
     "toc.all.done": "{n} tables of contents made.",
     "toc.all.stopped": "Stopped after {n} issues:",
-    "mt.menu": "Maintenance to Vikunja",
+    "mt.menu": "Maintenance to Dran!",
     "mt.title": "Maintenance: {title}",
     "mt.busy": "The AI picks out the maintenance work …",
     "mt.none": "The AI found no recurring maintenance in this document.",
-    "mt.intro": "Tick what you want in Vikunja. Interval and first date can be changed; without an interval it becomes a one-off task.",
+    "mt.intro": "Tick what you want in Dran!. Interval and first date can be changed. With an interval it becomes a routine that counts anew from the day it was done, without one a single task.",
     "mt.every": "every",
     "mt.first": "first on",
     "mt.u.d": "days",
     "mt.u.w": "weeks",
     "mt.u.m": "months",
     "mt.u.y": "years",
-    "mt.create": "Create in Vikunja",
-    "mt.done": "{n} task(s) created in Vikunja.",
-    "mt.open": "Open in Vikunja",
-    "vk.title": "Tasks in Vikunja",
-    "vk.url": "Address",
-    "vk.token": "API token",
-    "vk.project": "Project for the tasks",
-    "vk.save": "Save and check",
-    "vk.token.set": "A token is stored. Leave empty to keep it.",
-    "vk.token.none": "No token stored yet.",
-    "vk.project.pick": "– choose a project –",
-    "vk.ok": "Connected. Maintenance goes to the chosen project.",
-    "vk.pick": "Connected – now choose the project.",
-    "vk.hint": "Maintenance from manuals and cheat sheets becomes recurring tasks in Vikunja (menu ⋯ → “Maintenance to Vikunja”). Create the token in Vikunja under Settings → API tokens, allowed to create tasks and read projects.",
+    "mt.create": "Create in Dran!",
+    "mt.done": "{n} entries created in Dran!.",
+    "mt.open": "Open in Dran!",
+    "err.Dran! is not set up": "Dran! is not set up yet (Settings → Connections).",
+    "err.Dran! refused the key": "Dran! refuses the key. Has it been revoked?",
+    "err.the key for Dran! may only read": "The key for Dran! may only read, it needs “read and write”.",
+    "err.Dran! cannot be reached": "Dran! cannot be reached.",
+    "mt.done.one": "One entry created in Dran!.",
+    "dr.title": "Tasks in Dran!",
+    "dr.hint": "Maintenance from manuals and cheat sheets becomes routines and tasks in Dran! (menu ⋯ → “Maintenance to Dran!”). Create the key in Dran! under Settings → Connections, with the right “read and write”. It stays on this server.",
+    "dr.token": "API key",
+    "dr.who": "Who takes care of it?",
+    "dr.who.any": "Whoever wants to",
+    "dr.who.all": "Everybody",
+    "dr.save": "Save and test",
+    "dr.token.set": "A key is stored. Leave empty to keep it.",
+    "dr.token.none": "No key stored yet.",
+    "dr.ok": "Connected. Maintenance now goes to Dran!.",
     "cs.menu": "Cheat sheet (AI)",
     "cs.busy": "The AI reads “{title}” and writes a cheat sheet – this takes about half a minute …",
     "qr.title": "QR sticker",
@@ -2012,6 +2048,7 @@ const Live = {
         if (!$('startpage').hidden) loadStart();
         if (!$('trashpage').hidden) loadTrash();
         if (!$('pagepage').hidden && Page.doc) livePage();
+        document.querySelectorAll('.gallery-block').forEach(fig => loadGalleryBlock(fig));
       }
       if (topics.has('docs') || topics.has('inbox')) loadStatus();
       if (topics.has('inbox') && !$('inboxpage').hidden) loadInbox();
@@ -2102,11 +2139,12 @@ function addNode(box, node, depth) {
   const dots = State.active.size > 1 && node.areas.length < State.active.size
     ? `<span class="tree-dots">${node.areas.map(a => `<span class="area-dot" style="--dot:${areaColor(a)}" title="${esc(areaLabel(a))}"></span>`).join('')}</span>`
     : '';
-  if (!node.count && depth > 0) row.classList.add('is-empty');
+  if (!node.count && !node.photos && depth > 0) row.classList.add('is-empty');
   row.innerHTML =
     `<span class="tree-caret${isOpen ? ' is-open' : ''}">${hasKids && depth > 0 ? '›' : ''}</span>` +
     `<span class="tree-name">${esc(node.name)}</span>${dots}` +
-    `<span class="tree-count">${node.count}</span>`;
+    (node.photos && depth > 0 ? `<span class="tree-photos" title="${esc(photoCount(node.photos))}">${node.photos}</span>` : '') +
+    `<span class="tree-count">${node.count || (node.photos && depth > 0 ? '' : 0)}</span>`;
   box.appendChild(row);
 
   row.querySelector('.tree-caret').addEventListener('click', ev => {
@@ -2228,6 +2266,7 @@ async function loadDocs(append = false, keep = false) {
   State.items = append ? State.items.concat(data.items) : data.items;
   State.total = data.total;
   renderList();
+  if (!append) loadPhotos(token);
 }
 
 // clicking a column head sorts by it, clicking again turns the order round
@@ -2259,6 +2298,10 @@ function renderSortHeads() {
   });
 }
 
+const docCount = () => (State.items.length < State.total
+  ? t('count.of', { n: State.items.length, total: State.total })
+  : t('status.docs', { n: State.total }));
+
 function renderList() {
   renderSortHeads();
   const searching = State.query.trim().length > 0 || State.tags.size > 0;
@@ -2268,9 +2311,7 @@ function renderList() {
   $('list-tagfilter').innerHTML = [...State.tags].map(tag =>
     `<button type="button" class="tag tag--filter" data-tag="${esc(tag)}" title="${esc(t('tags.del'))}">${esc(tag)} ×</button>`).join('');
   $('list-tagfilter').querySelectorAll('[data-tag]').forEach(b => b.addEventListener('click', () => toggleTagFilter(b.dataset.tag)));
-  $('list-count').textContent = State.items.length < State.total
-    ? t('count.of', { n: State.items.length, total: State.total })
-    : t('status.docs', { n: State.total });
+  $('list-count').textContent = docCount();
 
   const shelf = showsShelf();
   $('view-switch').hidden = searching;
@@ -2286,6 +2327,7 @@ function renderList() {
     renderBulk();
     $('list-empty').hidden = State.items.length > 0;
     $('btn-more').hidden = State.items.length >= State.total;
+    paintPhotoCount();
     return;
   }
   $('doc-shelf').innerHTML = '';
@@ -2324,6 +2366,7 @@ function renderList() {
   renderBulk();
   $('list-empty').hidden = State.items.length > 0;
   $('btn-more').hidden = State.items.length >= State.total;
+  paintPhotoCount();
 }
 
 // ---------------------------------------------------------------- shelf
@@ -2394,6 +2437,277 @@ function renderShelf(showFolder) {
     menuBtn.addEventListener('click', ev => { ev.stopPropagation(); docMenu(menuBtn, doc); });
     box.appendChild(card);
   }
+}
+
+// --------------------------------------------------------------- photos
+// Pictures lying in a folder show below its documents: a gallery of small pictures, a tap opens
+// the big view. The same gallery stands in a page through a ```fotos block. Rows are filled
+// without cropping, as in Augenblick!.
+
+const PHOTO_CHUNK = 100;        // tiles are made in portions, when the reader gets near them
+const photoCount = n => (n === 1 ? t('ph.one') : t('ph.many', { n: n.toLocaleString(LANG) }));
+// how much wider than high a picture is shown; a panorama does not take the whole row
+const photoRatio = p => (p.width > 0 && p.height > 0 ? Math.min(3.5, Math.max(0.5, p.width / p.height)) : 1);
+const photoSig = data => JSON.stringify([data.items.map(p => p.key), data.folders]);
+const Photos = { items: [], sig: '', place: '' };
+const photoPlace = () => areaParam() + '|' + State.folder;
+
+function photoTile(p, i) {
+  const pic = p.broken ? '<span class="photo-none" aria-hidden="true">?</span>'
+    : `<img src="api/photos/${p.key}/thumb" alt="" loading="lazy" decoding="async" draggable="false">`;
+  return `<button type="button" class="photo-tile" style="--r:${photoRatio(p).toFixed(3)}" data-i="${i}" title="${esc(p.name)}" aria-label="${esc(p.name)}">${pic}</button>`;
+}
+
+function scrollParent(el) {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
+  }
+  return null;
+}
+
+// show ``items`` in ``box``; ``limit`` shows only so many and a tile that opens the rest
+function paintGallery(box, items, limit = 0) {
+  box._seen?.disconnect();
+  box.classList.add('gallery');
+  box.innerHTML = '';
+  const cut = limit && items.length > limit ? limit : items.length;
+  const fill = part => {
+    const from = Number(part.dataset.from);
+    part.innerHTML = items.slice(from, Math.min(from + PHOTO_CHUNK, cut)).map((p, i) => photoTile(p, from + i)).join('');
+    part.style.minHeight = '';
+    part.querySelectorAll('img').forEach(img => img.addEventListener('error', () => {
+      img.replaceWith(Object.assign(document.createElement('span'), { className: 'photo-none', textContent: '?' }));
+    }, { once: true }));
+  };
+  box._seen = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) { box._seen.unobserve(e.target); fill(e.target); }
+  }, { root: scrollParent(box), rootMargin: '1200px 0px' });
+  const high = innerWidth <= 600 ? 105 : 165;
+  for (let i = 0; i < cut; i += PHOTO_CHUNK) {
+    const part = document.createElement('div');
+    part.className = 'photo-grid';
+    part.dataset.from = i;
+    box.appendChild(part);
+    if (!i) { fill(part); continue; }
+    // room for about as many rows as it will need, so the scroll bar tells the truth
+    const wide = items.slice(i, i + PHOTO_CHUNK).reduce((sum, p) => sum + photoRatio(p), 0) * high;
+    part.style.minHeight = Math.ceil(wide / (box.clientWidth || 800)) * high + 'px';
+    box._seen.observe(part);
+  }
+  if (cut < items.length) {
+    box.lastChild.insertAdjacentHTML('beforeend',
+      `<button type="button" class="photo-tile photo-tile--more" style="--r:1.33">` +
+      (items[cut].broken ? '' : `<img src="api/photos/${items[cut].key}/thumb" alt="">`) +
+      `<span><b>+${(items.length - cut).toLocaleString(LANG)}</b>${esc(t('ph.all'))}</span></button>`);
+  }
+  box.onclick = ev => {
+    const tile = ev.target.closest('.photo-tile');
+    if (!tile) return;
+    if (tile.classList.contains('photo-tile--more')) { box.dataset.all = '1'; paintGallery(box, items); return; }
+    openPhoto(items, Number(tile.dataset.i));
+  };
+}
+
+async function loadPhotos(token) {
+  const box = $('photo-box');
+  const place = photoPlace();
+  // a search, a tag or "only PDFs" asks for documents
+  if (State.query.trim() || State.tags.size || State.kind) {
+    Object.assign(Photos, { items: [], sig: '', place: '' });
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  if (place !== Photos.place) { Photos.items = []; Photos.sig = ''; box.hidden = true; box.innerHTML = ''; }
+  let data;
+  try { data = await api(`photos?${areaParam()}&folder=${encodeURIComponent(State.folder)}`); } catch { return; }
+  if (token !== listToken) return;
+  if (!State.folder) data.folders = [];         // the top of the archive is no place for every folder there is
+  const sig = photoSig(data);
+  if (place === Photos.place && sig === Photos.sig) { paintPhotoCount(); return; }     // nothing new: keep the scroll position
+  const panel = scrollParent(box), top = place === Photos.place && panel ? panel.scrollTop : 0;
+  Object.assign(Photos, { items: data.items, sig, place });
+  box.innerHTML = '';
+  box.hidden = !data.items.length && !data.folders.length;
+  if (data.folders.length) {
+    box.insertAdjacentHTML('beforeend', `<h3 class="photo-h">${esc(t('ph.folders'))}</h3><div class="photo-folders">` +
+      data.folders.map(f => `<button type="button" class="photo-folder" data-folder="${esc(f.folder)}">` +
+        `<span class="photo-folder__pic"><img src="api/photos/${f.cover}/thumb" alt="" loading="lazy" decoding="async"></span>` +
+        `<b>${esc((State.folder ? f.folder.slice(State.folder.length + 1) : f.folder).replaceAll('/', ' › '))}</b>` +
+        `<small>${esc(photoCount(f.count))}</small></button>`).join('') + '</div>');
+    box.querySelectorAll('.photo-folder').forEach(b => {
+      b.querySelector('img').addEventListener('error', ev => ev.target.remove(), { once: true });
+      b.addEventListener('click', () => selectFolder(b.dataset.folder));
+    });
+  }
+  if (data.items.length) {
+    if (State.items.length || data.folders.length) box.insertAdjacentHTML('beforeend', `<h3 class="photo-h">${esc(t('ph.title'))}</h3>`);
+    const grid = document.createElement('div');
+    box.appendChild(grid);
+    paintGallery(grid, data.items);
+  }
+  paintPhotoCount();
+  if (top) panel.scrollTop = top;               // a live update: the reader stays where he was
+}
+
+// "3 documents · 214 photos"; a folder with nothing but photos needs no empty table
+function paintPhotoCount() {
+  const n = Photos.items.length;
+  if ($('photo-box').hidden || Photos.place !== photoPlace()) return;     // still those of the folder before
+  $('list-empty').hidden = true;
+  if (!State.items.length) {
+    $('doc-table').hidden = true;
+    $('view-switch').hidden = true;
+    $('shelf-sort').hidden = true;
+    $('list-count').textContent = n ? photoCount(n) : '';
+  } else if (n) $('list-count').textContent = `${docCount()} · ${photoCount(n)}`;
+}
+
+// ```fotos shows a folder of pictures in the page:
+//   ordner: Fotos        (seen from the page's own folder; without it: that folder itself)
+//   anzahl: 11           (optional: so many at first, the rest on a tap; 0 = all)
+// English: ```photos with folder: and count:. The reader's own rights apply.
+function parseGalleryBlock(src) {
+  const spec = { folder: '', count: 11 };
+  for (const line of src.split('\n')) {
+    const m = /^\s*(ordner|folder|anzahl|count)\s*:\s*(.*?)\s*$/i.exec(line);
+    if (!m) continue;
+    if (/^(ordner|folder)$/i.test(m[1])) spec.folder = m[2];
+    else if (/^\d+$/.test(m[2])) spec.count = Number(m[2]);
+  }
+  return spec;
+}
+
+function drawGalleries(codes, doc) {
+  for (const code of codes) {
+    const fig = document.createElement('figure');
+    fig.className = 'gallery-block';
+    fig.dataset.src = code.textContent;
+    fig._doc = doc;
+    code.parentElement.replaceWith(fig);
+    loadGalleryBlock(fig);
+  }
+}
+
+async function loadGalleryBlock(fig) {
+  const spec = parseGalleryBlock(fig.dataset.src);
+  const [area, ...rest] = resolvePath(fig._doc.path, spec.folder).split('/');
+  const folder = rest.join('/');
+  let data;
+  try { data = area ? await api(`photos?areas=${encodeURIComponent(area)}&folder=${encodeURIComponent(folder)}`) : { items: [], folders: [] }; }
+  catch (e) {
+    fig.innerHTML = `<p class="chart__note">${esc(errText(e))}</p>`;
+    fig._sig = '';
+    return;
+  }
+  const sig = photoSig(data);
+  if (fig._sig === sig) return;
+  fig._sig = sig;
+  const all = !!fig.querySelector('.gallery')?.dataset.all;       // opened before a live update: stays open
+  fig.innerHTML = '';
+  const name = folder.split('/').pop() || areaLabel(area);
+  if (!data.items.length) {
+    fig.innerHTML = `<p class="chart__note">${esc(t('ph.empty', { folder: spec.folder || name }))}</p>`;
+    return;
+  }
+  const grid = document.createElement('div');
+  if (all) grid.dataset.all = '1';
+  fig.appendChild(grid);
+  paintGallery(grid, data.items, all ? 0 : spec.count);
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = `${esc(name)} · ${esc(photoCount(data.items.length))} · <a href="#/">${esc(t('ph.open'))}</a>`;
+  cap.querySelector('a').addEventListener('click', () => {
+    if (!State.active.has(area)) { State.active.add(area); renderChips(); loadTree(); }
+    selectFolder(folder);
+  });
+  fig.appendChild(cap);
+}
+
+// the big view: arrows, keys and swiping leaf through the pictures of the gallery it came from
+const PhotoView = { items: [], at: 0, back: null, down: null };
+
+function openPhoto(items, at) {
+  const p = items[at];
+  if (!p) return;
+  const img = $('pview-img');
+  if ($('photo-view').hidden) PhotoView.back = document.activeElement;
+  Object.assign(PhotoView, { items, at });
+  $('photo-view').hidden = false;
+  $('pview-broken').hidden = !p.broken;
+  img.hidden = p.broken;
+  if (p.broken) img.removeAttribute('src'); else img.src = `api/photos/${p.key}/preview`;
+  img.alt = p.name;
+  $('photo-view').setAttribute('aria-label', p.name);
+  $('pview-pos').textContent = `${(at + 1).toLocaleString(LANG)} / ${items.length.toLocaleString(LANG)}`;
+  $('pview-name').textContent = p.name + (p.taken
+    ? ' · ' + new Date(p.taken).toLocaleString(LANG, { dateStyle: 'medium', timeStyle: 'short' }) : '');
+  $('pview-file').href = `api/photos/${p.key}/file?download=true`;
+  $('pview-trash').hidden = !canWrite(p);
+  $('pview-prev').disabled = at === 0;
+  $('pview-next').disabled = at === items.length - 1;
+  if (!$('photo-view').contains(document.activeElement) || document.activeElement.disabled) $('pview-close').focus();
+  const next = items[at + 1];
+  if (next && !next.broken) new Image().src = `api/photos/${next.key}/preview`;
+}
+
+const leafPhoto = step => openPhoto(PhotoView.items, PhotoView.at + step);
+
+function closePhoto() {
+  if ($('photo-view').hidden) return;
+  $('photo-view').hidden = true;
+  $('pview-img').removeAttribute('src');
+  if (PhotoView.back?.isConnected) PhotoView.back.focus({ preventScroll: true });
+}
+
+async function trashPhoto() {
+  const p = PhotoView.items[PhotoView.at];
+  let done;
+  try { done = await api(`photos/${p.key}/trash`, { method: 'POST' }); } catch (e) { closePhoto(); toast(esc(errText(e))); return; }
+  const left = PhotoView.items.filter(x => x !== p);
+  if (left.length) openPhoto(left, Math.min(PhotoView.at, left.length - 1)); else closePhoto();
+  const show = () => { refreshArchive(); document.querySelectorAll('.gallery-block').forEach(fig => loadGalleryBlock(fig)); };
+  show();
+  toast(esc(t('ph.trashed', { name: p.name })), { label: t('trash.restore'), run: async () => {
+    try { await api('trash/restore', { method: 'POST', body: JSON.stringify({ trash_path: done.trash_path }) }); closePhoto(); show(); }
+    catch (e) { toast(esc(errText(e))); }
+  } });
+}
+
+function initPhotoView() {
+  const view = $('photo-view');
+  $('pview-prev').addEventListener('click', () => leafPhoto(-1));
+  $('pview-next').addEventListener('click', () => leafPhoto(1));
+  $('pview-close').addEventListener('click', closePhoto);
+  $('pview-trash').addEventListener('click', trashPhoto);
+  $('pview-img').addEventListener('error', () => { $('pview-img').hidden = true; $('pview-broken').hidden = false; });
+  addEventListener('hashchange', closePhoto);
+  document.addEventListener('keydown', ev => {
+    if (view.hidden || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.key === 'Tab') {                 // the focus stays in the big view
+      const stops = [...view.querySelectorAll('button, a[href]')].filter(b => !b.disabled && !b.hidden);
+      const at = stops.indexOf(document.activeElement);
+      ev.preventDefault();
+      stops[(at + (ev.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+      return;
+    }
+    const run = { Escape: closePhoto, ArrowLeft: () => leafPhoto(-1), ArrowRight: () => leafPhoto(1) }[ev.key];
+    if (!run) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();          // nothing below reacts to the same key
+    run();
+  }, true);
+  view.addEventListener('pointerdown', ev => {
+    // a second finger zooms, it does not leaf
+    PhotoView.down = !ev.isPrimary || ev.target.closest('button, a') ? null : [ev.clientX, ev.clientY];
+  });
+  view.addEventListener('pointercancel', () => { PhotoView.down = null; });
+  view.addEventListener('pointerup', ev => {
+    const down = PhotoView.down;
+    PhotoView.down = null;
+    if (!down || (window.visualViewport && visualViewport.scale > 1.05)) return;     // zoomed in: the finger moves the picture
+    const dx = ev.clientX - down[0], dy = ev.clientY - down[1];
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) leafPhoto(dx < 0 ? 1 : -1);
+  });
 }
 
 // ------------------------------------------------------- move by dragging
@@ -2717,7 +3031,7 @@ function showPane(pane) {
   if (pane === 'account') loadAccountSecurity();
   if (pane === 'security') loadSecurity();
   if (pane === 'general') $('set-theme').value = theme;
-  if (pane === 'connections') { loadApiKey(); loadMcp(); loadVikunja(); loadOrdnung(); }
+  if (pane === 'connections') { loadApiKey(); loadMcp(); loadDran(); loadOrdnung(); }
   if (pane === 'ai') loadAI();
   if (pane === 'about') loadAbout();
   if (pane === 'storage') loadStorage();
@@ -3642,10 +3956,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   initReader();
   initQr();
   initToc();
-  $('vk-save').addEventListener('click', saveVikunja);
+  $('dran-save').addEventListener('click', saveDran);
   $('ord-save').addEventListener('click', saveOrdnung);
   initFristen();
-  $('vk-project').addEventListener('change', saveVikunja);
+  $('dran-who').addEventListener('change', saveDran);
   $('settings').addEventListener('click', ev => {
     const btn = ev.target.closest('[data-pick]');
     if (btn) showPicker(btn.dataset.pick);
@@ -4378,7 +4692,7 @@ async function loadTrash() {
     tr.className = 'fd-table__row';
     const place = [areaLabel(item.area), ...(item.folder ? item.folder.split('/') : [])].join(' › ');
     tr.innerHTML =
-      `<td class="fd-table__cell"><div class="doc-title"><span class="doc-kind doc-kind--${esc(item.ext)}">${item.ext === 'md' ? '¶' : 'PDF'}</span>${esc(item.title)}</div></td>` +
+      `<td class="fd-table__cell"><div class="doc-title"><span class="doc-kind doc-kind--${esc(item.ext)}">${item.ext === 'md' ? '¶' : item.photo ? esc(t('ph.kind')) : 'PDF'}</span>${esc(item.title)}</div></td>` +
       `<td class="fd-table__cell"><span class="doc-area"><span class="area-dot" style="--dot:${areaColor(item.area)}"></span>${esc(place)}</span></td>` +
       `<td class="fd-table__cell col-date">${esc(formatDate(item.deleted))}</td>` +
       `<td class="fd-table__cell">${left === null ? '–' : esc(left <= 0 ? t('trash.today') : left === 1 ? t('trash.day') : t('trash.days', { n: left }))}</td>` +
@@ -5037,7 +5351,7 @@ function docMenu(anchor, doc) {
     `<button type="button" role="menuitem" data-k="qr">${esc(t('qr.title'))}</button>` +
     (doc.ext === 'pdf' && canWrite(doc) && State.status && State.status.ask
       ? `<button type="button" role="menuitem" data-k="cheat">${esc(t('cs.menu'))}</button>` : '') +
-    (State.status && State.status.vikunja && State.status.ask
+    (State.status && State.status.dran && State.status.ask
       ? `<button type="button" role="menuitem" data-k="maint">${esc(t('mt.menu'))}</button>` : '') +
     (doc.ext === 'md' ? `<button type="button" role="menuitem" data-k="versions">${esc(t('ver.menu'))}</button>` : '') +
     (canWrite(doc) ? (doc.ext === 'md' ? `<button type="button" role="menuitem" data-k="edit">${esc(t('dm.editpage'))}</button>` : '') +
@@ -5197,7 +5511,7 @@ function folderMenu(x, y, node) {
   const item = (k, label, extra = '') => `<button type="button" role="menuitem" data-k="${k}"${extra}>${esc(label)}</button>`;
   menu.innerHTML = item('sub', node.path ? t('fm.sub') : t('fm.new')) + item('page', t('fm.page')) +
     (node.path ? item('rename', t('fm.rename')) + item('move', t('fm.move')) +
-      item('delete', t('fm.delete'), node.count ? ` disabled title="${esc(t('fm.del.full', { folder: node.name }))}"` : '') : '');
+      item('delete', t('fm.delete'), node.count || node.photos ? ` disabled title="${esc(t('fm.del.full', { folder: node.name }))}"` : '') : '');
   document.body.appendChild(menu);
   menu.style.left = Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)) + 'px';
   menu.style.top = Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px';
@@ -5368,11 +5682,11 @@ async function makeCheatsheet(doc) {
   } finally { cheatBusy = false; }
 }
 
-// --------------------------------------------------------------- vikunja
+// ----------------------------------------------------------------- dran!
 // Maintenance from a manual: the AI lists the recurring work, the person picks and adjusts it,
-// then the tasks go to the chosen Vikunja project – repeating, with a link back here.
+// then it goes to Dran! – as routines or single tasks, with a link back here.
 
-const UNITS = [['d', 1], ['w', 7], ['m', 30], ['y', 365]];
+const UNITS = { d: 'day', w: 'week', m: 'month', y: 'year' };
 
 function splitDays(days) {
   // 365 → 1 year, 91 → 3 months, 14 → 2 weeks, 10 → 10 days
@@ -5381,10 +5695,8 @@ function splitDays(days) {
   if (days < 60 && days % 7 === 0) return [days / 7, 'w'];
   const months = days / 30.4;
   if (days >= 28 && Math.abs(months - Math.round(months)) < 0.1) return [Math.round(months), 'm'];
-  return [days, 'd'];
+  return days > 366 ? [Math.round(months), 'm'] : [days, 'd'];        // Dran! counts to 366
 }
-
-const toDays = (n, unit) => Math.round(Number(n) * (unit === 'm' ? 30.4 : UNITS.find(x => x[0] === unit)[1]));
 
 async function openMaintenance(doc) {
   const dlg = $('mt-dlg');
@@ -5409,8 +5721,8 @@ async function openMaintenance(doc) {
       `<input type="checkbox" class="mt-on" checked aria-label="${esc(task.title)}">` +
       `<div class="mt-main"><input class="fd-input mt-titlein" value="${esc(task.title)}">` +
       (task.note ? `<div class="mt-note">${esc(task.note)}${task.page ? ` (S. ${task.page})` : ''}</div>` : '') + `</div>` +
-      `<label class="mt-every">${esc(t('mt.every'))} <input class="fd-input mt-n" type="number" min="1" value="${n || ''}" placeholder="–">` +
-      `<select class="fd-input mt-unit">${UNITS.map(([u]) => `<option value="${u}"${u === unit ? ' selected' : ''}>${esc(t('mt.u.' + u))}</option>`).join('')}</select></label>` +
+      `<label class="mt-every">${esc(t('mt.every'))} <input class="fd-input mt-n" type="number" min="1" max="366" value="${n || ''}" placeholder="–">` +
+      `<select class="fd-input mt-unit">${Object.keys(UNITS).map(u => `<option value="${u}"${u === unit ? ' selected' : ''}>${esc(t('mt.u.' + u))}</option>`).join('')}</select></label>` +
       `<label class="mt-due">${esc(t('mt.first'))} <input class="fd-input mt-date" type="date" value="${task.every_days ? due : ''}"></label>`;
     row.dataset.i = i;
     $('mt-list').appendChild(row);
@@ -5421,7 +5733,7 @@ async function openMaintenance(doc) {
       const task = tasks[Number(r.dataset.i)];
       const n = r.querySelector('.mt-n').value;
       return { title: r.querySelector('.mt-titlein').value.trim(), note: task.note, page: task.page,
-        every_days: n ? toDays(n, r.querySelector('.mt-unit').value) : null, due: r.querySelector('.mt-date').value || null };
+        every: n ? Number(n) : null, unit: UNITS[r.querySelector('.mt-unit').value], due: r.querySelector('.mt-date').value || null };
     }).filter(x => x.title);
     if (!chosen.length) return;
     $('mt-create').disabled = true;
@@ -5431,7 +5743,7 @@ async function openMaintenance(doc) {
       if (r.failed.length) setMsg($('mt-msg'), r.failed.map(f => `${f.title}: ${errText(new Error(f.error))}`).join(' · '), false);
       if (r.created.length) {
         if (!r.failed.length) dlg.close();
-        toast(esc(t('mt.done', { n: r.created.length })), { label: t('mt.open'), run: () => window.open(r.created[0].url, '_blank', 'noopener') });
+        toast(esc(r.created.length === 1 ? t('mt.done.one') : t('mt.done', { n: r.created.length })), { label: t('mt.open'), run: () => window.open(r.created[0].url, '_blank', 'noopener') });
       }
     } catch (e) { setMsg($('mt-msg'), errText(e), false); }
     finally { $('mt-create').disabled = false; }
@@ -5738,7 +6050,7 @@ async function loadOrdnung() {
   $('ord-link').value = c.link === c.url ? '' : c.link;
   $('ord-token').value = '';
   $('ord-remind').value = c.erinnern || '';
-  $('ord-token-state').textContent = c.token_set ? t('vk.token.set') : t('vk.token.none');
+  $('ord-token-state').textContent = c.token_set ? t('dr.token.set') : t('dr.token.none');
 }
 
 async function saveOrdnung() {
@@ -5747,7 +6059,7 @@ async function saveOrdnung() {
   try {
     const c = await api('ordnung', { method: 'PUT', body: JSON.stringify(body) });
     $('ord-token').value = '';
-    $('ord-token-state').textContent = c.token_set ? t('vk.token.set') : t('vk.token.none');
+    $('ord-token-state').textContent = c.token_set ? t('dr.token.set') : t('dr.token.none');
     if (c.ready) {
       const mappen = await api('ordnung/mappen');
       setMsg($('ord-msg'), t('ord.ok', { n: mappen.length }), true);
@@ -5755,44 +6067,38 @@ async function saveOrdnung() {
   } catch (e) { setMsg($('ord-msg'), errText(e), false); }
 }
 
-async function loadVikunja() {
-  $('vk-msg').textContent = '';
-  let c;
-  try { c = await api('vikunja'); } catch (e) { setMsg($('vk-msg'), errText(e), false); return; }
-  $('vk-url').value = c.url;
-  $('vk-token').value = '';
-  $('vk-token-state').textContent = c.token_set ? t('vk.token.set') : t('vk.token.none');
-  const sel = $('vk-project');
-  sel.innerHTML = c.project_id ? `<option value="${c.project_id}">${esc(c.project_title || '#' + c.project_id)}</option>` : `<option value="0">–</option>`;
-  if (c.token_set) fillVikunjaProjects(c.project_id);
+async function loadDran() {
+  setMsg($('dran-msg'), '', true);
+  try {
+    const c = await api('dran');
+    // Dran! is not published yet: the card shows only where it is set up (PUT /api/dran does that)
+    document.querySelector('.dran-card').hidden = !c.url;
+    showDran(c);
+  } catch (e) { setMsg($('dran-msg'), errText(e), false); }
 }
 
-async function fillVikunjaProjects(current) {
-  try {
-    const projects = await api('vikunja/projects');
-    const byId = Object.fromEntries(projects.map(p => [p.id, p]));
-    const name = p => (p.parent && byId[p.parent] ? name(byId[p.parent]) + ' › ' : '') + p.title;
-    $('vk-project').innerHTML = `<option value="0">${esc(t('vk.project.pick'))}</option>` +
-      projects.map(p => `<option value="${p.id}"${p.id === current ? ' selected' : ''}>${esc(name(p))}</option>`).join('');
-    return true;
-  } catch (e) { setMsg($('vk-msg'), errText(e), false); return false; }
+// the stored settings; the people come from Dran!, which also shows whether the key works
+async function showDran(c) {
+  $('dran-url').value = c.url;
+  $('dran-token').value = '';
+  $('dran-token-state').textContent = c.token_set ? t('dr.token.set') : t('dr.token.none');
+  const fill = people => {
+    $('dran-who').innerHTML = [{ id: '', name: t('dr.who.any') }, { id: '*', name: t('dr.who.all') }, ...people]
+      .map(p => `<option value="${esc(p.id)}"${p.id === c.who ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+  };
+  fill(c.who && c.who !== '*' ? [{ id: c.who, name: '…' }] : []);
+  if (!c.ready) return false;
+  try { fill(await api('dran/people')); return true; } catch (e) { setMsg($('dran-msg'), errText(e), false); return false; }
 }
 
-async function saveVikunja() {
-  const body = { url: $('vk-url').value.trim() };
-  if ($('vk-token').value.trim()) body.token = $('vk-token').value.trim();
-  const sel = $('vk-project');
-  body.project_id = Number(sel.value) || 0;
-  body.project_title = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '';
+async function saveDran() {
+  const body = { url: $('dran-url').value.trim(), who: $('dran-who').value };
+  if ($('dran-token').value.trim()) body.token = $('dran-token').value.trim();
+  setMsg($('dran-msg'), '', true);
   try {
-    const c = await api('vikunja', { method: 'PUT', body: JSON.stringify(body) });
-    $('vk-token').value = '';
-    $('vk-token-state').textContent = c.token_set ? t('vk.token.set') : t('vk.token.none');
-    if (c.token_set && await fillVikunjaProjects(c.project_id)) {
-      setMsg($('vk-msg'), c.ready ? t('vk.ok') : t('vk.pick'), true);
-    }
+    if (await showDran(await api('dran', { method: 'PUT', body: JSON.stringify(body) }))) setMsg($('dran-msg'), t('dr.ok'), true);
     loadStatus();
-  } catch (e) { setMsg($('vk-msg'), errText(e), false); }
+  } catch (e) { setMsg($('dran-msg'), errText(e), false); }
 }
 
 // -------------------------------------------------------------- QR sticker
@@ -6257,7 +6563,9 @@ async function renderPage(box, doc, text) {
   const charts = code.filter(c => c.classList.contains('language-mermaid'));
   const maps = code.filter(c => c.classList.contains('language-geojson'));
   const tables = code.filter(c => c.classList.contains('language-ordnung'));
-  const plain = code.filter(c => /\blanguage-/.test(c.className) && !charts.includes(c) && !maps.includes(c) && !tables.includes(c));
+  const galleries = code.filter(c => /\blanguage-(fotos|photos)\b/i.test(c.className));
+  const plain = code.filter(c => /\blanguage-/.test(c.className) && !galleries.includes(c) && !charts.includes(c) && !maps.includes(c) && !tables.includes(c));
+  if (galleries.length) drawGalleries(galleries, doc);
   if (tables.length) drawOrdnung(tables);
   if (charts.length) drawCharts(charts);
   if (maps.length) drawMaps(maps);
@@ -6752,6 +7060,7 @@ function paintPageView() {
 }
 
 function initPage() {
+  initPhotoView();
   $('mcp-on').addEventListener('change', saveMcp);
   initAiTask();
   initEdit();

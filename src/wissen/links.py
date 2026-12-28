@@ -25,6 +25,9 @@ from .pages import ASSET_SUFFIX
 _LINK_RE = re.compile(r"(!?\[[^\]\n]*\]\()(<[^>\n]+>|[^)\s]+)")
 _EXTERNAL_RE = re.compile(r"^([a-z][a-z0-9+.-]*:|//|#)", re.I)
 _FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
+# ```fotos (a gallery): its "ordner:" line names a folder relative to the page, like a link does
+_GALLERY_RE = re.compile(r"^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*(?:fotos|photos)[ \t]*\r?$", re.I)
+_FOLDER_RE = re.compile(r"^([ \t]*(?:ordner|folder)[ \t]*:[ \t]*)([^\r]*?)([ \t/]*\r?)$", re.I)
 
 
 def _folder(rel: str) -> str:
@@ -41,7 +44,8 @@ def relative(page_rel: str, target_rel: str) -> str:
 
 
 def _each_link(text: str, change: Callable[[str], str | None]) -> str:
-    """Run ``change`` over the path of every relative link outside code blocks; None keeps the link."""
+    """Run ``change`` over the path of every relative link outside code blocks, and over the folder
+    of a gallery block; None keeps the link."""
     def swap(match: re.Match) -> str:
         raw = match.group(2)
         bracketed = raw.startswith("<")
@@ -55,17 +59,27 @@ def _each_link(text: str, change: Callable[[str], str | None]) -> str:
         new = (new if bracketed else quote(new, safe="/")) + hash_ + fragment
         return match.group(1) + (f"<{new}>" if bracketed else new)
 
-    out, fence = [], None
+    def swap_folder(match: re.Match) -> str:
+        new = change(match.group(2) or ".")
+        if new is None:
+            return match.group(0)
+        lead = match.group(1)
+        return (lead if lead[-1] in " \t" else lead + " ") + new + match.group(3)
+
+    out, fence, gallery = [], None, False
     for line in text.split("\n"):
         mark = _FENCE_RE.match(line)
         if mark:
             if fence is None:
-                fence = mark.group(1)[0]
+                fence, gallery = mark.group(1)[0], bool(_GALLERY_RE.match(line))
             elif mark.group(1)[0] == fence:
                 fence = None
             out.append(line)
             continue
-        out.append(line if fence else _LINK_RE.sub(swap, line))
+        if fence:
+            out.append(_FOLDER_RE.sub(swap_folder, line) if gallery else line)
+        else:
+            out.append(_LINK_RE.sub(swap, line))
     return "\n".join(out)
 
 

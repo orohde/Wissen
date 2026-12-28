@@ -177,6 +177,7 @@
           <tbody id="doc-rows" class="fd-table__body"></tbody>
         </table>
         <div id="doc-shelf" class="shelf" hidden></div>
+        <section id="photo-box" class="photo-box" hidden></section>
         <p id="list-empty" class="list-empty" hidden data-i18n="list.empty">Keine Dokumente.</p>
         <div class="list-more"><button id="btn-more" class="fd-button" type="button" hidden data-i18n="list.more">Mehr laden</button></div>
       </main>
@@ -198,6 +199,21 @@
         <div id="pv-body" class="preview__body"></div>
       </section>
       </div>
+    </div>
+
+    <!-- ============================== Big view of a photo ============================== -->
+    <div id="photo-view" class="pview" role="dialog" aria-modal="true" hidden>
+      <div class="pview__top">
+        <span id="pview-pos" class="pview__pos"></span>
+        <span id="pview-name" class="pview__name"></span>
+        <button id="pview-trash" class="pview__btn pview__btn--text" type="button" hidden data-i18n="ph.trash">Löschen</button>
+        <a id="pview-file" class="pview__btn pview__btn--text" data-i18n="ph.original">Original laden</a>
+        <button id="pview-close" class="pview__btn" type="button" data-i18n-title="ph.close" aria-label="Schließen">&#10005;</button>
+      </div>
+      <button id="pview-prev" class="pview__nav" type="button" data-i18n-title="ph.prev" aria-label="Vorheriges Bild">&#8249;</button>
+      <img id="pview-img" alt="" draggable="false">
+      <p id="pview-broken" class="pview__broken" hidden data-i18n="ph.broken">Dieses Bild lässt sich nicht anzeigen.</p>
+      <button id="pview-next" class="pview__nav pview__nav--next" type="button" data-i18n-title="ph.next" aria-label="Nächstes Bild">&#8250;</button>
     </div>
 
     <!-- ============================== Page view ============================== -->
@@ -803,25 +819,25 @@
               </div>
             </div>
 
-            <div class="set-sub vk-card">
-              <h4 class="fd-title fd-title--h5 set-subtitle" data-i18n="vk.title">Aufgaben in Vikunja</h4>
-              <p class="set-intro" data-i18n="vk.hint">Wartung aus Anleitungen und Spickzetteln wird zu wiederkehrenden Aufgaben in Vikunja (Menü ⋯ → „Wartung nach Vikunja“). Den Token legst du in Vikunja unter Einstellungen → API-Tokens an, mit dem Recht, Aufgaben anzulegen und Projekte zu lesen.</p>
+            <div class="set-sub dran-card" hidden>
+              <h4 class="fd-title fd-title--h5 set-subtitle" data-i18n="dr.title">Aufgaben in Dran!</h4>
+              <p class="set-intro" data-i18n="dr.hint"></p>
               <div class="set-row">
-                <label class="fd-form-label" for="vk-url" data-i18n="vk.url">Adresse</label>
-                <div class="set-field"><input class="fd-input" id="vk-url" placeholder="https://vikunja.example.org" autocomplete="off"></div>
+                <label class="fd-form-label" for="dran-url" data-i18n="ord.url">Adresse</label>
+                <div class="set-field"><input class="fd-input" id="dran-url" placeholder="https://dran.example.org" autocomplete="off"></div>
               </div>
               <div class="set-row">
-                <label class="fd-form-label" for="vk-token" data-i18n="vk.token">API-Token</label>
-                <div class="set-field"><input class="fd-input" id="vk-token" type="password" autocomplete="new-password" data-bwignore="true"></div>
-                <p id="vk-token-state" class="set-hint"></p>
+                <label class="fd-form-label" for="dran-token" data-i18n="dr.token">API-Schlüssel</label>
+                <div class="set-field"><input class="fd-input" id="dran-token" type="password" autocomplete="new-password" data-bwignore="true"></div>
+                <p id="dran-token-state" class="set-hint"></p>
               </div>
               <div class="set-row">
-                <label class="fd-form-label" for="vk-project" data-i18n="vk.project">Projekt für die Aufgaben</label>
-                <div class="set-field"><select class="fd-input" id="vk-project"></select></div>
+                <label class="fd-form-label" for="dran-who" data-i18n="dr.who">Wer kümmert sich?</label>
+                <div class="set-field"><select class="fd-input" id="dran-who"></select></div>
               </div>
               <div class="set-actions">
-                <button id="vk-save" class="fd-button fd-button--emphasized" type="button" data-i18n="vk.save">Speichern und prüfen</button>
-                <span id="vk-msg" class="form-msg" role="status"></span>
+                <button id="dran-save" class="fd-button fd-button--emphasized" type="button" data-i18n="dr.save">Speichern und prüfen</button>
+                <span id="dran-msg" class="form-msg" role="status"></span>
               </div>
             </div>
 
@@ -847,7 +863,7 @@
                 <p class="set-hint" data-i18n="ord.remind.hint"></p>
               </div>
               <div class="set-actions">
-                <button id="ord-save" class="fd-button fd-button--emphasized" type="button" data-i18n="vk.save">Speichern und prüfen</button>
+                <button id="ord-save" class="fd-button fd-button--emphasized" type="button" data-i18n="dr.save">Speichern und prüfen</button>
                 <span id="ord-msg" class="form-msg" role="status"></span>
               </div>
             </div>
@@ -1080,7 +1096,7 @@
       <div class="qr-actions">
         <span class="spacer"></span>
         <button class="fd-button fd-button--transparent" value="close" data-i18n="ver.close">Schließen</button>
-        <button id="mt-create" class="fd-button fd-button--emphasized" type="button" data-i18n="mt.create">In Vikunja anlegen</button>
+        <button id="mt-create" class="fd-button fd-button--emphasized" type="button" data-i18n="mt.create">In Dran! anlegen</button>
       </div>
     </form>
   </dialog>

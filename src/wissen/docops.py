@@ -22,6 +22,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from .index import EXTS, nfc, on_disk, parse_name
+from .photos import is_photo
 from .pages import ASSET_SUFFIX, new_id, read_head, set_head
 from .storage import path_status
 
@@ -374,12 +375,14 @@ def trash_list(archive: Path, can_read) -> list[dict]:
                 full = Path(dirpath) / name
                 rel = full.relative_to(day)
                 stem, _, ext = name.rpartition(".")
-                if name.startswith(".") or ext.lower() not in EXTS:
+                if name.startswith(".") or (ext.lower() not in EXTS and not is_photo(name)):
                     continue
                 if len(rel.parts) < 2 or not can_read(nfc(rel.parts[0])):
                     continue
                 parsed = parse_name(stem)
                 title, doc_date = parsed.title, parsed.doc_date
+                if is_photo(name):
+                    title, doc_date = nfc(name), None
                 if ext.lower() == "md":
                     head = read_head(full.read_text(encoding="utf-8", errors="replace"), nfc(stem))
                     title, doc_date = head.title, head.date
@@ -391,6 +394,7 @@ def trash_list(archive: Path, can_read) -> list[dict]:
                     "title": title,
                     "date": doc_date,
                     "ext": ext.lower(),
+                    "photo": is_photo(name),
                     "deleted": day.name,
                     "size": full.stat().st_size,
                 })
