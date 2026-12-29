@@ -106,7 +106,7 @@ const I18N = {
     "gen.accent.sand": "Sand",
     "gen.accent.schiefer": "Schiefer",
     "acc.pw": "Passwort",
-    "acc.new.hint": "Mindestens zwölf Zeichen. Andere Geräte werden danach abgemeldet.",
+    "acc.new.hint": "Mindestlänge: {min} Zeichen. Andere Geräte werden danach abgemeldet.",
     "st.archive.q": "Archivordner auf {path} umstellen? Wissen! liest danach diesen Ordner ein.",
     "usr.resettotp.label": "Zweiten Faktor zurücksetzen",
     "usr.resettotp.hint": "Wenn das Telefon verloren ist. Das Konto richtet ihn danach neu ein.",
@@ -750,10 +750,10 @@ const I18N = {
     "setup.intro": "Willkommen! Noch gibt es kein Konto. Lege jetzt den ersten Administrator an – weitere Konten folgen später unter Einstellungen → Benutzer.",
     "setup.name": "Anzeigename",
     "setup.pass2": "Passwort wiederholen",
-    "setup.hint": "Mindestens 12 Zeichen. Den zweiten Faktor richtest du danach unter Mein Konto ein.",
+    "setup.hint": "Mindestens 8 Zeichen. Ist die App aus dem Internet erreichbar, nimm lieber ein längeres und richte danach unter Mein Konto den zweiten Faktor ein.",
     "setup.submit": "Konto anlegen",
     "setup.mismatch": "Die beiden Passwörter sind nicht gleich.",
-    "setup.short": "Das Passwort braucht mindestens 12 Zeichen.",
+    "setup.short": "Das Passwort ist zu kurz (mindestens {min} Zeichen).",
     "setup.badname": "Benutzername: nur Kleinbuchstaben, Ziffern, Punkt, Binde- und Unterstrich.",
     "setup.outside": "Die Ersteinrichtung geht nur aus dem Heimnetz. Öffne Wissen! zu Hause oder über das VPN.",
     "setup.done": "Es gibt schon ein Konto – bitte anmelden.",
@@ -792,6 +792,8 @@ const I18N = {
     "sec.ext.hint": "Konten ohne zweiten Faktor können sich dann nur noch im Heimnetz anmelden. Einschalten lässt sich das erst, wenn dein eigenes Konto einen hat.",
     "sec.int": "Zweiten Faktor auch im Heimnetz verlangen",
     "sec.int.hint": "Sonst reicht zu Hause das Passwort. Von außen fragt Wissen! immer nach dem Code, wenn ein Konto einen zweiten Faktor hat.",
+    "sec.min": "Mindestlänge für Passwörter",
+    "sec.min.hint": "Gilt für neue Passwörter, bestehende bleiben gültig. Ist Wissen! aus dem Internet erreichbar, sind lange Passwörter und ein zweiter Faktor ratsam.",
     "sec.without": "Noch ohne zweiten Faktor: {names}. Diese Konten kommen dann nur noch im Heimnetz hinein.",
     "sec.ntfy": "Benachrichtigungen per ntfy",
     "sec.url": "Topic-Adresse",
@@ -896,7 +898,6 @@ const I18N = {
     "err.wrong password": "Aktuelles Passwort stimmt nicht.",
     "err.cannot delete yourself": "Du kannst dich nicht selbst löschen.",
     "err.cannot remove your own admin role": "Die eigene Admin-Rolle kann man nicht abgeben.",
-    "err.password too short (min. 12)": "Das Passwort braucht mindestens 12 Zeichen.",
   },
   en: {
     "api.keys": "API keys",
@@ -1000,7 +1001,7 @@ const I18N = {
     "gen.accent.sand": "Sand",
     "gen.accent.schiefer": "Slate",
     "acc.pw": "Password",
-    "acc.new.hint": "At least twelve characters. Other devices are signed out afterwards.",
+    "acc.new.hint": "Minimum length: {min} characters. Other devices are signed out afterwards.",
     "st.archive.q": "Switch the archive folder to {path}? Wissen! then reads that folder.",
     "usr.resettotp.label": "Reset second factor",
     "usr.resettotp.hint": "When the phone is lost. The account sets it up again afterwards.",
@@ -1635,10 +1636,10 @@ const I18N = {
     "setup.intro": "Welcome! There is no account yet. Create the first administrator now – more accounts follow later under Settings → Users.",
     "setup.name": "Display name",
     "setup.pass2": "Repeat password",
-    "setup.hint": "At least 12 characters. Set up the second factor afterwards under My account.",
+    "setup.hint": "At least 8 characters. If the app can be reached from the internet, choose a longer one and set up the second factor afterwards under My account.",
     "setup.submit": "Create account",
     "setup.mismatch": "The two passwords differ.",
-    "setup.short": "The password needs at least 12 characters.",
+    "setup.short": "The password is too short (minimum length: {min}).",
     "setup.badname": "User name: lowercase letters, digits, dot, hyphen and underscore only.",
     "setup.outside": "The first setup only works from the home network. Open Wissen! at home or through the VPN.",
     "setup.done": "There is an account already – please sign in.",
@@ -1677,6 +1678,8 @@ const I18N = {
     "sec.ext.hint": "Accounts without a second factor can then sign in only from the home network. This can only be turned on once your own account has one.",
     "sec.int": "Ask for the second factor at home too",
     "sec.int.hint": "Otherwise the password is enough at home. From outside, Wissen! always asks for the code if an account has a second factor.",
+    "sec.min": "Minimum password length",
+    "sec.min.hint": "Applies to new passwords, existing ones stay valid. If Wissen! can be reached from the internet, long passwords and a second factor are a good idea.",
     "sec.without": "Still without a second factor: {names}. These accounts will then only get in from the home network.",
     "sec.ntfy": "Notifications via ntfy",
     "sec.url": "Topic address",
@@ -1781,7 +1784,6 @@ const I18N = {
     "err.wrong password": "Current password is wrong.",
     "err.cannot delete yourself": "You cannot delete yourself.",
     "err.cannot remove your own admin role": "You cannot give up your own admin role.",
-    "err.password too short (min. 12)": "The password needs at least 12 characters.",
   },
 };
 const LANGS = ['de', 'en', 'fr', 'it'];
@@ -1793,8 +1795,15 @@ let LANG = (() => {
   const nav = (navigator.language || 'de').slice(0, 2).toLowerCase();
   return LANGS.includes(nav) ? nav : 'en';
 })();
+let PW_MIN = 8;          // shortest new password, set under Settings → Security; fills {min} in every text
 const t = (key, vars = {}) =>
-  ((I18N[LANG] || {})[key] || (LANG !== 'de' && I18N.en[key]) || I18N.de[key] || key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+  ((I18N[LANG] || {})[key] || (LANG !== 'de' && I18N.en[key]) || I18N.de[key] || key).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? (k === 'min' ? PW_MIN : ''));
+
+function passwordRule(min) {
+  PW_MIN = min;
+  for (const id of ['pw-new', 'usr-pass']) $(id).minLength = min;
+  $('pw-hint').textContent = t('acc.new.hint');
+}
 
 function applyI18n() {
   document.documentElement.lang = LANG;
@@ -1885,6 +1894,7 @@ const errText = e => {
   const bad = /^invalid folder name: (.+)$/.exec(e.message);
   if (bad) return t('err.invalid folder name', { name: bad[1] });
   const k = 'err.' + e.message;
+  if (e.message.startsWith('password too short')) return t('setup.short');
   if (I18N[LANG][k]) return t(k);
   const m = /^unknown model: (.+)$/.exec(e.message);
   if (m) return t('err.unknown model', { model: m[1] });
@@ -1976,6 +1986,7 @@ async function showApp() {
   $('view-login').hidden = true;
   $('view-app').hidden = false;
   State.me = await api('me');
+  passwordRule(State.me.min_password);
   if (typeof State.me.accent === 'string' && State.me.accent !== accent) applyAccent(State.me.accent);   // the account's colour wins
   if (LANGS.includes(State.me.language) && State.me.language !== LANG) {
     store.set('lang', State.me.language);       // the account's language wins
@@ -3206,6 +3217,7 @@ async function loadAccountSecurity() {
   if (State.me.name === 'api') { $('mfa-card').hidden = true; return; }
   if (!$('mfa-codes').hidden || !$('mfa-setup').hidden) { loadSessions(); return; }   // mid-setup: keep it
   State.me = await api('me');
+  passwordRule(State.me.min_password);
   $('mfa-state').textContent = State.me.totp
     ? t('mfa.state.on', { n: State.me.recovery_left }) : t('mfa.state.off');
   mfaView(State.me.totp ? 'on' : 'off');
@@ -3306,6 +3318,8 @@ async function loadSecurity() {
   $('sec-nets-here').textContent = t('sec.nets.here', { ip: security.client_ip, where: t(State.me.external ? 'sec.nets.out' : 'sec.nets.in') });
   $('sec-ext').checked = security.require_2fa_external;
   $('sec-int').checked = security.require_2fa_internal;
+  $('sec-min').value = security.min_password;
+  passwordRule(security.min_password);
   $('sec-url').value = security.ntfy_url;
   $('sec-token').value = '';
   $('sec-token').placeholder = security.has_ntfy_token ? t('sec.token.set') : 'tk_…';
@@ -3336,6 +3350,7 @@ async function saveSecurity(extra = {}) {
     internal_networks: $('sec-nets').value.trim(),
     require_2fa_external: $('sec-ext').checked,
     require_2fa_internal: $('sec-int').checked,
+    min_password: Number($('sec-min').value),
     ntfy_url: $('sec-url').value.trim(),
     notify_external_login: $('sec-n-ext').checked,
     notify_lockout: $('sec-n-lock').checked,
