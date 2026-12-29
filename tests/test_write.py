@@ -1,5 +1,8 @@
 """Writing: new pages, saving with versions and lock, renaming, moving, trash, attachments."""
 
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -491,3 +494,37 @@ def test_a_reading_key_changes_nothing(client: TestClient):
     for method, path in (("PUT", "/api/documents/abc123def0/pin"), ("PUT", "/api/me/pins"), ("POST", "/api/pages"),
                          ("POST", "/api/inbox/upload?name=x.pdf"), ("PUT", "/api/me/reading")):
         assert reader.request(method, path, headers=auth, json={}).status_code == 403, path
+
+
+def test_two_saves_at_the_same_moment(client: TestClient, settings: Settings, monkeypatch):
+    base = client.get("/api/documents/abc123def0/content", headers=API).json()["version"]
+    real = docops.read_page
+
+    def slow(archive, doc):
+        text = real(archive, doc)
+        time.sleep(0.2)                                      # both have read before the first one writes
+        return text
+    monkeypatch.setattr(docops, "read_page", slow)
+
+    def save(text):
+        return TestClient(client.app).put("/api/documents/abc123def0/content", headers=API, json={
+            "text": text, "body_only": True, "base_version": base}).status_code
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(save, ["Eins.\n", "Zwei.\n"])) == [200, 409]
+
+
+@pytest.mark.parametrize("what", ["trash", "move", "rename"])
+def test_page_and_pictures_go_together_or_not_at_all(client: TestClient, settings: Settings, monkeypatch, what):
+    page = settings.archive / "oliver/Geräte/Waschmaschine- entkalken.md"
+    doc = client.get("/api/documents/abc123def0", headers=API).json()
+    real = os.rename
+
+    def stuck(source, target):
+        if str(source).endswith(".assets"):
+            raise OSError("no space left")
+        real(source, target)
+    monkeypatch.setattr(os, "rename", stuck)
+    with pytest.raises(OSError):
+        {"trash": lambda: docops.trash(settings.archive, doc), "move": lambda: docops.move(settings.archive, doc, "Keller"),
+         "rename": lambda: docops.rename(settings.archive, doc, "Neu")}[what]()
+    assert page.read_text(encoding="utf-8") == PAGE and page.with_suffix(".assets").is_dir()

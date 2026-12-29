@@ -121,6 +121,17 @@ def _same(a: Path, b: Path) -> bool:
         return False
 
 
+def _move_both(src: Path, dest: Path, assets: Path | None) -> None:
+    """A page and its assets folder, or neither: a page must not lose its pictures halfway."""
+    os.replace(src, dest)
+    if assets and assets.is_dir():
+        try:
+            os.rename(assets, _assets(dest))
+        except OSError:
+            os.replace(dest, src)
+            raise
+
+
 def write_atomic(path: Path, data: bytes) -> None:
     """Replace ``path`` in one step, so no reader (or sync client) ever sees half a file."""
     mode = path.stat().st_mode & 0o777 if path.exists() else 0o664
@@ -210,11 +221,16 @@ def rename(archive: Path, doc: dict, title: str) -> str:
                 changed = _relink(changed, src.stem, stem)
             if not moved and changed == text:
                 raise DocOpError("nothing changed")
-            if moved:
-                os.rename(src, dest)
-            write_atomic(dest, changed.encode("utf-8"))
-            if with_assets:
-                os.rename(old_assets, new_assets)
+            done: list[tuple[Path, Path]] = []
+            try:
+                for a, b in [(src, dest)] * moved + [(old_assets, new_assets)] * with_assets:
+                    os.rename(a, b)
+                    done.append((a, b))
+                write_atomic(dest, changed.encode("utf-8"))
+            except OSError:
+                for a, b in reversed(done):         # all of it or nothing
+                    os.rename(b, a)
+                raise
         else:
             if not moved:
                 raise DocOpError("nothing changed")
@@ -241,9 +257,7 @@ def move(archive: Path, doc: dict, folder: str, area: str | None = None) -> str:
         if assets and assets.is_dir() and _assets(dest).exists():
             raise DocOpError("target exists")
         _makedirs(target_dir, archive.resolve())
-        os.replace(src, dest)
-        if assets and assets.is_dir():
-            os.rename(assets, _assets(dest))
+        _move_both(src, dest, assets)
     return _rel(archive, dest)
 
 
@@ -324,9 +338,7 @@ def trash(archive: Path, doc: dict) -> str:
             n += 1
             dest = dest.with_name(f"{src.stem} ({n}){src.suffix}")
         _makedirs(dest.parent, root)
-        os.replace(src, dest)
-        if assets and assets.is_dir():
-            os.rename(assets, _assets(dest))
+        _move_both(src, dest, assets)
     return nfc(dest.relative_to(root).as_posix())
 
 
@@ -355,9 +367,7 @@ def restore(archive: Path, trash_path: str, allowed) -> str:
         if dest.exists() or (assets and assets.is_dir() and _assets(dest).exists()):
             raise DocOpError("target exists")
         _makedirs(dest.parent, root)
-        os.replace(src, dest)
-        if assets and assets.is_dir():
-            os.rename(assets, _assets(dest))
+        _move_both(src, dest, assets)
         _prune(src.parent, root / TRASH)
     return _rel(archive, dest)
 

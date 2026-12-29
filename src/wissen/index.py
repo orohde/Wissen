@@ -11,6 +11,7 @@ import json
 import os
 import re
 import sqlite3
+import stat as st
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -19,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import photos
+from . import absent, photos
 from .pages import ASSET_SUFFIX, read_head
 
 MIN_ID_LEN = 6
@@ -119,12 +120,12 @@ def on_disk(root: Path, rel: str) -> Path:
     matched against the folder's entries by its NFC form.
     """
     direct = root / rel
-    if direct.exists():
+    if os.path.exists(direct):          # False, not an error, on a mount that is gone
         return direct
     current = root
     for part in rel.split("/"):
         candidate = current / part
-        if part in ("", ".", "..") or candidate.exists():
+        if part in ("", ".", "..") or os.path.exists(candidate):
             current = candidate
             continue
         wanted = nfc(part)
@@ -226,9 +227,14 @@ class Index:
         finally:
             self._scan_lock.release()
 
-    def _iter_files(self):
+    def _rel(self, path: Path) -> str:
+        rel = nfc(path.relative_to(self.archive).as_posix())
+        return "" if rel == "." else rel
+
+    def _iter_files(self, watch: absent.Watch):
         root = self.archive
-        for dirpath, dirnames, filenames in os.walk(root):
+        for dirpath, dirnames, filenames in os.walk(root, onerror=watch.error):
+            watch.enter(Path(dirpath))
             # "<Seite>.assets" holds the pictures of a page, not documents of their own
             top = Path(dirpath) == root
             dirnames[:] = sorted(
@@ -243,9 +249,15 @@ class Index:
                 if name.rpartition(".")[2].lower() not in EXTS:
                     continue
                 full = Path(dirpath) / name
-                if not full.is_file():
+                try:
+                    stat = full.stat()
+                except FileNotFoundError:       # removed while we were looking
                     continue
-                yield full, nfc(full.relative_to(root).as_posix())
+                except OSError as exc:
+                    watch.error(exc)
+                    continue
+                if st.S_ISREG(stat.st_mode):
+                    yield full, self._rel(full), stat
 
     def _upsert(self, con: sqlite3.Connection, full: Path, rel: str, stat: os.stat_result, generation: int) -> str:
         """Read one file into the index (new or changed); returns the hash of its content."""
@@ -334,13 +346,19 @@ class Index:
                 for row in con.execute("SELECT path, size, mtime, sha256 FROM files")
             }
             batch = 0
-            for full, rel in self._iter_files():
-                stat = full.stat()
+            watch = absent.Watch(self.archive, self._rel)
+            for full, rel, stat in self._iter_files(watch):
                 old = known.get(rel)
                 if old and old[0] == stat.st_size and abs(old[1] - stat.st_mtime) < 1e-6:
                     con.execute("UPDATE files SET seen=? WHERE path=?", (generation, rel))
                     continue
-                self._upsert(con, full, rel, stat, generation)
+                try:
+                    self._upsert(con, full, rel, stat, generation)
+                except FileNotFoundError:
+                    continue
+                except OSError:                 # went away while being read
+                    watch.unreadable.add(rel)
+                    continue
                 hashed += 1
                 if old:
                     updated += 1
@@ -350,6 +368,16 @@ class Index:
                 if batch >= 200:
                     con.commit()
                     batch = 0
+            # what lies in a folder that is only away for the moment stays, with its text
+            kept = self._away(con, watch, lambda area: self._docs_moved(con, area, generation))
+            unseen = [r[0] for r in con.execute("SELECT path FROM files WHERE seen != ?", (generation,))]
+            con.executemany("UPDATE files SET seen=? WHERE path=?",
+                            [(generation, path) for path in unseen if absent.inside(path, kept)])
+            _set_meta(con, "mounts", json.dumps(sorted({*watch.mounts, *self._mounts(con, kept)})))
+            self._note_missing(con, kept)
+            if _meta(con, "scanned_archive", str(self.archive)) != str(self.archive):
+                con.execute("DELETE FROM photos")       # they belong to the archive folder used before
+            _set_meta(con, "scanned_archive", str(self.archive))
             con.execute("DELETE FROM fts WHERE rowid IN (SELECT id FROM files WHERE seen != ?)", (generation,))
             removed = con.execute("DELETE FROM files WHERE seen != ?", (generation,)).rowcount
             # texts stored while this scan ran (a document just filed) are kept
@@ -367,6 +395,7 @@ class Index:
                 "updated": updated,
                 "removed": removed,
                 "hashed": hashed,
+                "missing": sorted(kept),
                 "seconds": round(time.time() - started, 2),
                 "finished_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
             }
@@ -379,12 +408,94 @@ class Index:
             con.commit()
         return result
 
+    # ------------------------------------------------- folders away for the moment (see absent.py)
+
+    def _mounts(self, con: sqlite3.Connection, within: set[str] | None = None) -> set[str]:
+        """Folders that were mounts of their own at the last scan (only those in ``within``, if given)."""
+        known = json.loads(_meta(con, "mounts", "[]"))
+        return {m for m in known if within is None or absent.inside(m, within)}
+
+    def _away(self, con: sqlite3.Connection, watch: absent.Watch, moved: Callable[[str], bool] | None) -> set[str]:
+        """The folders whose contents are kept although this walk did not find them.
+
+        ``moved(area)`` tells whether the contents of an empty area lie elsewhere now (a folder renamed in
+        the Finder); without it empty areas are not looked at (the app itself moved or binned something).
+        """
+        away = watch.changed()
+        # another archive folder was chosen on purpose: the old areas are really gone
+        if _meta(con, "scanned_archive", str(self.archive)) == str(self.archive):
+            away |= {m for m in self._mounts(con) - watch.mounts.keys()
+                     if not absent.has_files(on_disk(self.archive, m))}
+            for area, count in self._area_sizes(con).items() if moved else ():
+                if (area and count >= absent.KEEP_FROM and not absent.inside(area, away)
+                        and not absent.has_files(on_disk(self.archive, area)) and not moved(area)):
+                    away.add(area)
+        known = [r[0] for r in con.execute("SELECT path FROM files UNION ALL SELECT path FROM photos")]
+        away = {a for a in away if any(absent.inside(path, (a,)) for path in known)}
+        return {a for a in away if not absent.inside(a, away - {a})}        # the topmost folder says it all
+
+    @staticmethod
+    def _area_sizes(con: sqlite3.Connection) -> dict[str, int]:
+        return dict(con.execute("SELECT area, COUNT(*) FROM (SELECT area FROM files UNION ALL "
+                                "SELECT area FROM photos) GROUP BY area").fetchall())
+
+    @staticmethod
+    def _docs_moved(con: sqlite3.Connection, area: str, generation: int) -> bool:
+        total, elsewhere = con.execute(
+            "SELECT COUNT(*), COALESCE(SUM(EXISTS(SELECT 1 FROM files n WHERE n.sha256 = o.sha256 AND n.seen = ?)), 0) "
+            "FROM files o WHERE o.area = ?", (generation, area)).fetchone()
+        return total > 0 and total == elsewhere
+
+    @staticmethod
+    def _note_missing(con: sqlite3.Connection, away: set[str]) -> None:
+        """Remember the missing folders with the time they were first missed."""
+        before = json.loads(_meta(con, "missing", "{}"))
+        now = time.strftime("%Y-%m-%dT%H:%M:%S")
+        _set_meta(con, "missing", json.dumps({a: before.get(a, now) for a in sorted(away)}, ensure_ascii=False))
+
+    def missing(self, areas: list[str] | None = None) -> list[dict]:
+        """Folders that are away for the moment, with what the index still knows about them."""
+        out = []
+        with self.connect() as con:
+            for path, since in json.loads(_meta(con, "missing", "{}")).items():
+                counts = []
+                for table in ("files", "photos"):
+                    rows = con.execute(f"SELECT path, area FROM {table}").fetchall()
+                    counts.append(sum(1 for r in rows if absent.inside(r["path"], (path,))
+                                      and (areas is None or r["area"] in areas)))
+                if any(counts):
+                    out.append({"path": path, "since": since, "documents": counts[0], "photos": counts[1]})
+        return out
+
+    def returned(self) -> bool:
+        """Whether a missing folder has files again – then a scan is worth it at once."""
+        with self.connect() as con:
+            paths = list(json.loads(_meta(con, "missing", "{}")))
+        return any(absent.has_files(on_disk(self.archive, path)) for path in paths)
+
+    def forget(self, path: str) -> bool:
+        """The missing folder is gone for good: drop what the index knows about it. False if it is not missing."""
+        with self._scan_lock, self._photo_lock, self.connect() as con:
+            missing = json.loads(_meta(con, "missing", "{}"))
+            if missing.pop(path, None) is None:
+                return False
+            for table in ("files", "photos"):
+                rows = [(r[0], r[1]) for r in con.execute(f"SELECT rowid, path FROM {table}")
+                        if absent.inside(r[1], (path,))]
+                if table == "files":
+                    con.executemany("DELETE FROM fts WHERE rowid=?", [(rowid,) for rowid, _ in rows])
+                con.executemany(f"DELETE FROM {table} WHERE path=?", [(rel,) for _, rel in rows])
+            _set_meta(con, "missing", json.dumps(missing, ensure_ascii=False))
+            _set_meta(con, "mounts", json.dumps(sorted(self._mounts(con) - self._mounts(con, {path}))))
+        return True
+
     # ---------------------------------------------------------------- photos
 
-    def _iter_photos(self, start: Path):
+    def _iter_photos(self, start: Path, watch: absent.Watch):
         """Pictures below ``start`` – not the ones of a page (``.assets``), not in hidden or special folders."""
-        for dirpath, dirnames, filenames in os.walk(start):
+        for dirpath, dirnames, filenames in os.walk(start, onerror=watch.error):
             here = Path(dirpath)
+            watch.enter(here)
             top = here == self.archive
             dirnames[:] = sorted(
                 d for d in dirnames
@@ -399,9 +510,13 @@ class Index:
                 if name.startswith(".") or not photos.is_photo(name) or full.is_symlink():
                     continue
                 try:
-                    yield full, nfc(full.relative_to(self.archive).as_posix()), full.stat()
+                    stat = full.stat()
                 except FileNotFoundError:       # removed while we were looking
                     continue
+                except OSError as exc:
+                    watch.error(exc)
+                    continue
+                yield full, self._rel(full), stat
 
     def sync_photos(self, under: str = "") -> int:
         """Bring the list of pictures in step with the folders (only below ``under``, if given).
@@ -423,7 +538,8 @@ class Index:
                     con.executemany("INSERT OR REPLACE INTO photos VALUES(?,?,?,?,?,?,?,?,?,?,?)", rows)
                 rows.clear()
 
-            for full, rel, stat in self._iter_photos(on_disk(self.archive, under) if under else self.archive):
+            watch = absent.Watch(self.archive, self._rel)
+            for full, rel, stat in self._iter_photos(on_disk(self.archive, under) if under else self.archive, watch):
                 seen.add(rel)
                 key = photos.photo_key(rel, stat.st_size, stat.st_mtime_ns)
                 if known.get(rel) == key:
@@ -435,10 +551,26 @@ class Index:
                 if len(rows) >= 200:
                     flush()
             flush()
-            gone = [(path,) for path in known if path not in seen]
             with self.connect() as con:
+                if under:
+                    kept = watch.changed()
+                else:
+                    kept = self._away(con, watch, lambda area: self._photos_moved(con, area, seen))
+                    # the scan just before could not tell for an area that holds nothing but pictures
+                    documents = [r[0] for r in con.execute("SELECT path FROM files")]
+                    before = json.loads(_meta(con, "missing", "{}"))
+                    self._note_missing(con, kept | {m for m in before if any(
+                        absent.inside(path, (m,)) for path in documents)})
+                gone = [(path,) for path in known if path not in seen and not absent.inside(path, kept)]
                 con.executemany("DELETE FROM photos WHERE path=?", gone)
         return changed + len(gone)
+
+    @staticmethod
+    def _photos_moved(con: sqlite3.Connection, area: str, seen: set[str]) -> bool:
+        rows = con.execute("SELECT path, area, name, size FROM photos").fetchall()
+        elsewhere = {(r["name"], r["size"]) for r in rows if r["area"] != area and r["path"] in seen}
+        own = [(r["name"], r["size"]) for r in rows if r["area"] == area]
+        return bool(own) and all(photo in elsewhere for photo in own)
 
     def photo_keys(self) -> set[str]:
         with self.connect() as con:
@@ -477,13 +609,15 @@ class Index:
 
     def pending_texts(self, limit: int = 20) -> list[sqlite3.Row]:
         with self.connect() as con:
-            return con.execute(
+            away = json.loads(_meta(con, "missing", "{}"))
+            rows = con.execute(
                 """SELECT f.sha256, MIN(f.path) AS path, f.ext, MAX(f.doc_date) AS d
                    FROM files f LEFT JOIN texts t ON t.sha256 = f.sha256
                    WHERE t.sha256 IS NULL
                    GROUP BY f.sha256 ORDER BY d IS NULL, d DESC LIMIT ?""",
-                (limit,),
+                (-1 if away else limit,),
             ).fetchall()
+        return [r for r in rows if not absent.inside(r["path"], away)][:limit]
 
     def extract_pending(self, extractor: Callable, batch: int = 10, stop: threading.Event | None = None,
                         workers: int = 1) -> int:
@@ -499,12 +633,19 @@ class Index:
                     if not rows:
                         break
                     futures = {
-                        pool.submit(extractor, on_disk(self.archive, row["path"]), row["ext"]): row["sha256"]
+                        pool.submit(extractor, on_disk(self.archive, row["path"]), row["ext"]): row
                         for row in rows
                     }
+                    lost = False
                     for future in as_completed(futures):
-                        self.store_text(futures[future], future.result())
+                        row, result = futures[future], future.result()
+                        if result.method == "error" and not os.path.isfile(on_disk(self.archive, row["path"])):
+                            lost = True         # not the document's fault: try again after the next scan
+                            continue
+                        self.store_text(row["sha256"], result)
                         done += 1
+                    if lost:
+                        break
         finally:
             self._text_lock.release()
         return done
@@ -599,7 +740,7 @@ class Index:
         out = []
         for area in areas:
             top = on_disk(self.archive, area)
-            if not top.is_dir():
+            if not os.path.isdir(top):
                 continue
             for dirpath, dirnames, _ in os.walk(top):
                 dirnames[:] = [d for d in dirnames

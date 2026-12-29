@@ -84,13 +84,25 @@ def test_move_corrects_links_both_ways(client: TestClient, settings: Settings):
     assert "[PDF](../Ausz%C3%BCge/2026-03-01_Kontoauszug.pdf#page=1)" in read(settings, "oliver/Pläne/Rohrplan.md")
 
 
-def test_a_page_somebody_edits_is_left_alone(client: TestClient, settings: Settings):
+def test_a_page_somebody_edits_follows_later(client: TestClient, settings: Settings):
     client.post("/api/login", json={"username": "oliver", "password": "geheim123"})
     client.post("/api/documents/kess000001/lock")
     other = TestClient(client.app)
     res = other.post("/api/documents/heiz000001/rename", headers=API, json={"title": "Wärme"})
     assert res.json()["links_updated"] == 1                          # the plan, not the page being edited
     assert "[Heizung](Heizung.md)" in read(settings, "oliver/Haus/Kessel.md")
+    # it moves once more, by its folder, while the page is still open
+    other.post("/api/documents/kess000001/move", headers=API, json={"folder": "Technik"})      # refused: being edited
+    assert other.post("/api/documents/heiz000001/move", headers=API, json={"folder": "Keller"}).status_code == 200
+    assert other.post("/api/folders/move", headers=API,
+                      json={"area": "oliver", "folder": "Keller", "to_folder": "Unten"}).status_code == 200
+    assert client.app.state.catch_up_links() == 0                    # still open
+    client.app.state.tags.set(client.get("/api/documents/kess000001").json()["sha256"], ["Haus"])
+    assert client.delete("/api/documents/kess000001/lock").status_code == 200
+    assert "[Heizung](../Unten/W%C3%A4rme.md)" in read(settings, "oliver/Haus/Kessel.md")
+    assert client.app.state.later_links.all() == []
+    now = client.get("/api/documents/kess000001").json()["sha256"]
+    assert client.app.state.tags.of(now) == ["Haus"]                 # its tags came along
 
 
 def test_purge_one_from_the_trash(client: TestClient, settings: Settings):

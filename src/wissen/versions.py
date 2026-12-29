@@ -11,6 +11,7 @@ sending its heartbeat – a closed laptop must not block a page for good.
 from __future__ import annotations
 
 import difflib
+import json
 import re
 import threading
 import time
@@ -45,7 +46,12 @@ class Versions:
             if not any(folder.glob(f"{v}--*.md")):
                 break
             time.sleep(0.001)
-        (folder / f"{v}--{who}.md").write_text(text, encoding="utf-8")
+        tmp = folder / f".{v}.tmp"
+        try:
+            tmp.write_text(text, encoding="utf-8")
+            tmp.replace(folder / f"{v}--{who}.md")
+        finally:
+            tmp.unlink(missing_ok=True)
         return v
 
     def _file(self, page_id: str, v: str) -> Path:
@@ -132,3 +138,43 @@ class Locks:
         with self._lock:
             if old_id != new_id and old_id in self._held:
                 self._held[new_id] = self._held.pop(old_id)
+
+
+class LaterLinks:
+    """Links that could not follow a rename or move because somebody was editing the page.
+
+    Kept in ``links_later.json`` in the order things moved, until the page is free again."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self._lock = threading.Lock()
+
+    def _load(self) -> list[dict]:
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return [e for e in raw if isinstance(e, dict)] if isinstance(raw, list) else []
+
+    def _store(self, entries: list[dict]) -> None:
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(entries, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(self.path)
+
+    def add(self, page: str, kind: str, old: str, new: str, who: str) -> None:
+        with self._lock:
+            self._store([*self._load(), {"page": page, "kind": kind, "old": old, "new": new, "who": who}])
+
+    def all(self) -> list[dict]:
+        with self._lock:
+            return self._load()
+
+    def waits(self, page: str) -> bool:
+        return any(e.get("page") == page for e in self.all())
+
+    def done(self, entry: dict) -> None:
+        with self._lock:
+            entries = self._load()
+            if entry in entries:
+                entries.remove(entry)
+                self._store(entries)

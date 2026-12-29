@@ -890,6 +890,11 @@ const I18N = {
     "sys.mode": "Archiv",
     "sys.readonly": "nur lesend",
     "sys.writable": "beschreibbar",
+    "missing.title": "„{name}“ ist gerade nicht erreichbar.",
+    "missing.text": "Seit {since}. {docs} Dokumente und {photos} Fotos bleiben im Verzeichnis und lassen sich wieder öffnen, sobald der Ordner zurück ist.",
+    "missing.all": "Das ganze Archiv",
+    "missing.forget": "Ist wirklich gelöscht",
+    "missing.forget.q": "{docs} Dokumente und {photos} Fotos aus dem Verzeichnis nehmen? Taucht der Ordner später wieder auf, wird er neu eingelesen.",
     "sys.rescan": "Ordner jetzt neu einlesen",
     "sys.rescan.ok": "Einlesen gestartet.",
     "err.user exists": "Diesen Benutzer gibt es schon.",
@@ -1776,6 +1781,11 @@ const I18N = {
     "sys.mode": "Archive",
     "sys.readonly": "read-only",
     "sys.writable": "writable",
+    "missing.title": "“{name}” cannot be reached at the moment.",
+    "missing.text": "Since {since}. {docs} documents and {photos} photos stay listed and open again as soon as the folder is back.",
+    "missing.all": "The whole archive",
+    "missing.forget": "Really deleted",
+    "missing.forget.q": "Take {docs} documents and {photos} photos off the list? If the folder turns up again later, it is read anew.",
     "sys.rescan": "Rescan folders now",
     "sys.rescan.ok": "Scan started.",
     "err.user exists": "This user already exists.",
@@ -2965,6 +2975,28 @@ function closePreview() {
 
 // --------------------------------------------------------------- status
 
+// a share or mount is away for the moment: its documents stay listed, the bar says why they do not open
+function paintMissing(items) {
+  const box = $('missing');
+  box.hidden = !items.length;
+  box.innerHTML = items.map((m, i) => {
+    const [area, ...rest] = m.path.split('/');
+    const name = m.path ? [areaLabel(area), ...rest].join(' / ') : t('missing.all');
+    const since = new Date(m.since).toLocaleString(LANG, { dateStyle: 'short', timeStyle: 'short' });
+    return `<div class="missing__row"><span><b>${esc(t('missing.title', { name }))}</b> ` +
+      `${esc(t('missing.text', { since, docs: m.documents, photos: m.photos }))}</span>` +
+      (State.me?.is_admin ? `<button type="button" class="fd-button" data-i="${i}">${esc(t('missing.forget'))}</button>` : '') + '</div>';
+  }).join('');
+  box.querySelectorAll('button').forEach(b => b.addEventListener('click', async () => {
+    const m = items[Number(b.dataset.i)];
+    if (!confirm(t('missing.forget.q', { docs: m.documents, photos: m.photos }))) return;
+    b.disabled = true;
+    try { await api('missing/forget', { method: 'POST', body: JSON.stringify({ path: m.path }) }); } catch { /* back again meanwhile */ }
+    await loadStatus();
+    await showApp();
+  }));
+}
+
 let statusTimer = null;
 async function loadStatus() {
   clearTimeout(statusTimer);
@@ -2975,6 +3007,7 @@ async function loadStatus() {
     paintFristenButton();
     paintAiButtons();
     paintInboxCount(s.inbox);
+    paintMissing(s.missing || []);
     if (!$('startpage').hidden) paintHero();
     const time = s.last_scan ? new Date(s.last_scan).toLocaleString(LANG, { dateStyle: 'short', timeStyle: 'short' }) : '–';
     const texts = s.texts && s.texts.done < s.texts.total ? ' · ' + t('status.texts', s.texts) : '';

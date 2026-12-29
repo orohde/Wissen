@@ -49,7 +49,7 @@ from .toc import TocStore
 from .ordnung import OrdnungError, OrdnungService, remind as remind_deadlines
 from .textextract import extract, render_thumb, tesseract_available
 from .users import UserError, UserStore
-from .versions import Locked, Locks, VersionError, Versions, diff
+from .versions import LaterLinks, Locked, Locks, VersionError, Versions, diff
 
 THUMB_WIDTH = 360   # covers on the shelf stay sharp on high-resolution screens
 
@@ -340,6 +340,10 @@ class InboxFileIn(BaseModel):
     force: bool = Field(False, description="file even if the same content is already in the archive")
 
 
+class MissingIn(BaseModel):
+    path: str = Field(max_length=2000, description="as given under \"missing\" in /api/status")
+
+
 class TrashRestoreIn(BaseModel):
     trash_path: str = Field(max_length=2000)
 
@@ -361,17 +365,22 @@ def _worker(app: FastAPI, stop: threading.Event) -> None:
         config = app.state.system.load()       # changeable under Settings → System while running
         full = app.state.full_scan.is_set() or time.time() - last_full >= max(1, config.rescan_minutes) * 60
         try:
+            full = full or app.state.index.returned()      # a missing folder is back: do not wait for the next turn
             if full:
                 app.state.full_scan.clear()
                 last_full = time.time()
                 index: Index = app.state.index
+                missing = [m["path"] for m in index.missing()]
                 scanned = index.scan()
                 log.info("scan: %s", scanned)
+                if scanned.get("missing"):
+                    log.warning("not reachable, contents kept: %s", ", ".join(scanned["missing"]) or "the archive")
                 pictures = index.sync_photos()
                 if pictures:
                     log.info("photos: %s added, changed or removed", pictures)
                     photos.prune_cache(app.state.photo_cache, index.photo_keys())
-                if scanned.get("added") or scanned.get("updated") or scanned.get("removed") or pictures:
+                if (scanned.get("added") or scanned.get("updated") or scanned.get("removed") or pictures
+                        or missing != [m["path"] for m in index.missing()]):
                     app.state.changes.notify("docs", "inbox")   # changed outside: Finder, sync, _Eingang
                 purged = docops.purge_trash(index.archive, app.state.storage.load().trash_days)
                 if purged:
@@ -397,6 +406,10 @@ def _worker(app: FastAPI, stop: threading.Event) -> None:
                 app.state.changes.notify("inbox")
         except Exception:  # noqa: BLE001
             log.exception("inbox: automatic AI failed")
+        try:            # pages somebody was editing while a link target moved, and that are free by now
+            app.state.catch_up_links()
+        except Exception:  # noqa: BLE001
+            log.exception("links: catching up failed")
         today = time.strftime("%Y-%m-%d")
         if app.state.reminded != today and time.localtime().tm_hour >= 8:     # once a day, not at night
             app.state.reminded = today
@@ -490,6 +503,8 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
     app.state.prefs = PrefsStore(settings.data / "prefs.json")
     app.state.versions = Versions(settings.data / "versions")
     app.state.locks = Locks()
+    app.state.later_links = LaterLinks(settings.data / "links_later.json")
+    page_lock = threading.RLock()       # from reading a page to writing it: two savers one after the other
     app.state.full_scan = threading.Event()
     app.state.full_scan.set()
 
@@ -777,9 +792,10 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         rel = "/".join(filter(None, [doc["area"], doc.get("folder") or "", docops.file_stem(title) + ".md"]))
         existing = app.state.index.by_path(rel, allowed_areas(user))
         if existing:
-            old = docops.read_page(app.state.index.archive, existing)
-            text = set_head(head_block(old).rstrip("\n") + "\n\n" + content, date=time.strftime("%Y-%m-%d"))   # same id, new text
-            return _save(existing, user, text, old)
+            with page_lock:
+                old = docops.read_page(app.state.index.archive, existing)
+                text = set_head(head_block(old).rstrip("\n") + "\n\n" + content, date=time.strftime("%Y-%m-%d"))   # same id, new text
+                return _save(existing, user, text, old)
         try:
             rel = docops.new_page(app.state.index.archive, doc["area"], doc.get("folder") or "", title, content)
         except DocOpError as exc:
@@ -1044,13 +1060,14 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         if body.text is not None:
             doc = _writable_doc(doc_id, user, page=True)
             _free(doc, user)
-            try:
-                old = docops.read_page(app.state.index.archive, doc)
-            except DocOpError as exc:
-                raise _op(exc) from exc
-            if body.base_version and body.base_version.lower() != _sha(old):
-                raise HTTPException(status_code=409, detail="page changed meanwhile")
-            result.update(_save(doc, user, head_block(old) + body.text.replace("\r\n", "\n"), old))
+            with page_lock:
+                try:
+                    old = docops.read_page(app.state.index.archive, doc)
+                except DocOpError as exc:
+                    raise _op(exc) from exc
+                if body.base_version and body.base_version.lower() != _sha(old):
+                    raise HTTPException(status_code=409, detail="page changed meanwhile")
+                result.update(_save(doc, user, head_block(old) + body.text.replace("\r\n", "\n"), old))
         else:
             _doc_or_404(doc_id, user)
         if body.felder:
@@ -1346,6 +1363,7 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
     def status(user: User = Depends(current_user)):
         writable = path_status(str(app.state.index.archive))["writable"]
         return {**app.state.index.meta(), "readonly": not writable, "version": __version__,
+                "missing": app.state.index.missing(allowed_areas(user)),
                 "ocr": app.state.system.load().ocr and tesseract_available(),
                 "ask": app.state.ai.load().enabled,
                 "inbox": _inbox_count(user),
@@ -1416,6 +1434,14 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
     def rescan(user: User = Depends(require_admin)):
         kick()
         return {"started": True}
+
+    @app.post("/api/missing/forget", tags=["system"])
+    def missing_forget(body: MissingIn, user: User = Depends(require_admin)):
+        """A folder reported as missing is gone for good: drop its documents and photos from the index."""
+        if not app.state.index.forget(body.path):
+            raise HTTPException(status_code=404, detail="folder is not missing")
+        app.state.changes.notify("docs")
+        return {"ok": True}
 
     @app.get("/api/areas", tags=["archive"])
     def areas(user: User = Depends(current_user)):
@@ -1746,6 +1772,18 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         return lock and {"by": lock["name"], "mine": lock["holder"] == _holder(user),
                          "since": int(lock["since"]), "until": int(lock["until"])}
 
+    def _carry_tags(old: dict, doc: dict) -> None:
+        if old["sha256"] != doc["sha256"]:
+            store, areas = app.state.tags, [a["name"] for a in app.state.index.areas()]
+            tags = store.of(old["sha256"])
+            if tags:      # tags hang on the content; new content takes them along
+                try:
+                    store.set(doc["sha256"], [*store.of(doc["sha256"]), *tags])
+                    if old["sha256"] not in app.state.index.shas(areas):
+                        store.set(old["sha256"], [])
+                except TagError:
+                    log.exception("tags could not follow %s", doc["path"])
+
     def _changed(user: User, new_rel: str, old: dict | None = None) -> dict:
         """After a write: index at once, carry the tags along, return the document as it is now."""
         gone = [old["path"]] if old and old["path"] != new_rel else []
@@ -1753,16 +1791,8 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         doc = app.state.index.by_path(new_rel, allowed_areas(user))
         if not doc:
             raise HTTPException(status_code=500, detail="written, but not found in the index")
-        if old and old["sha256"] != doc["sha256"]:
-            store = app.state.tags
-            tags = store.of(old["sha256"])
-            if tags:      # tags hang on the content; new content takes them along
-                try:
-                    store.set(doc["sha256"], [*store.of(doc["sha256"]), *tags])
-                    if old["sha256"] not in app.state.index.shas(allowed_areas(user)):
-                        store.set(old["sha256"], [])
-                except TagError:
-                    log.exception("tags could not follow %s", new_rel)
+        if old:
+            _carry_tags(old, doc)
         if old and old["id"] != doc["id"]:
             app.state.locks.move(old["id"], doc["id"])
         if old and _pin_key(old) != _pin_key(doc):
@@ -1774,30 +1804,38 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         """After a rename or move: correct the links that would now lead nowhere. Returns pages changed.
 
         The document's own links are counted from its new folder, and every page that pointed at
-        it gets the new path. A page somebody else is editing right now is left alone.
+        it gets the new path. A page somebody else is editing right now follows when it is free again.
         """
         archive, index = app.state.index.archive, app.state.index
         writable = [a for a in allowed_areas(user) if user.can_write(a)]
         who = user.display_name or user.name
         changed = 0
+        catch_up_links()            # earlier moves first
 
-        def rewrite(rel: str, fn) -> None:
+        def rewrite(rel: str, fn, later: bool = True) -> None:
             nonlocal changed
             page = index.by_path(rel, writable)
             if not page:
                 return
             lock = app.state.locks.get(page["id"])
             if lock and lock["holder"] != _holder(user):
+                try:            # noted for later; once something waits, every further move matters too
+                    text = docops.read_page(archive, page)
+                except DocOpError:
+                    return
+                if later and (app.state.later_links.waits(page["id"]) or fn(text) != text):
+                    app.state.later_links.add(page["id"], "document", old["path"], new_rel, who)
                 return
             try:
-                text = docops.read_page(archive, page)
-                new = fn(text)
-                if new == text:
-                    return
-                page_id = read_head(text, "").id
-                if page_id:
-                    app.state.versions.save(page_id, text, who)
-                docops.write_page(archive, page, new)
+                with page_lock:
+                    text = docops.read_page(archive, page)
+                    new = fn(text)
+                    if new == text:
+                        return
+                    page_id = read_head(text, "").id
+                    if page_id:
+                        app.state.versions.save(page_id, text, who)
+                    docops.write_page(archive, page, new)
             except (DocOpError, VersionError):
                 log.exception("links in %s could not be corrected", rel)
                 return
@@ -1805,11 +1843,50 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
             changed += 1
 
         if old["ext"] == "md":
-            rewrite(new_rel, lambda text: links.rebase(text, old["path"], new_rel))
+            rewrite(new_rel, lambda text: links.rebase(text, old["path"], new_rel), later=False)
         for rel in index.pages(writable):
             if rel != new_rel:
                 rewrite(rel, lambda text, rel=rel: links.retarget(text, rel, old["path"], new_rel))
         return changed
+
+    def catch_up_links() -> int:
+        """Correct the links in pages that were being edited when their target moved. Returns pages changed."""
+        index, changed, waiting = app.state.index, 0, set()
+        areas = [a["name"] for a in index.areas()]
+        for entry in app.state.later_links.all():
+            if entry["page"] in waiting:                # in the order things moved
+                continue
+            page = index.document(entry["page"], areas)
+            if page and app.state.locks.get(page["id"]):
+                waiting.add(entry["page"])
+                continue
+            if page and page["ext"] == "md":
+                try:
+                    with page_lock:
+                        text = docops.read_page(index.archive, page)
+                        rel = page["path"]
+                        new = links.retarget(text, rel, entry["old"], entry["new"]) if entry["kind"] == "document" \
+                            else links.remap(text, rel, rel, entry["old"], entry["new"])
+                        if new != text:
+                            page_id = read_head(text, "").id
+                            if page_id:
+                                app.state.versions.save(page_id, text, entry["who"])
+                            docops.write_page(index.archive, page, new)
+                            index.refresh([rel], [])
+                            after = index.by_path(rel, areas)
+                            if after:
+                                _carry_tags(page, after)
+                            changed += 1
+                except (DocOpError, VersionError, OSError):
+                    log.exception("links in %s could not be corrected", page["path"])
+                    waiting.add(entry["page"])
+                    continue
+            app.state.later_links.done(entry)
+        if changed:
+            app.state.changes.notify("docs")
+        return changed
+
+    app.state.catch_up_links = catch_up_links
 
     def _save(doc: dict, user: User, text: str, old: str) -> dict:
         """Write ``text`` as the page; the text before goes to the versions. The id never changes."""
@@ -1851,16 +1928,17 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         """Save a page. The editor needs the lock; an API key may save while nobody else holds it."""
         doc = _writable_doc(doc_id, user, page=True)
         _free(doc, user, need_own=True)
-        try:
-            old = docops.read_page(app.state.index.archive, doc)
-        except DocOpError as exc:
-            raise _op(exc) from exc
-        if body.base_version and body.base_version.lower() != _sha(old):
-            raise HTTPException(status_code=409, detail="page changed meanwhile")
-        text = body.text.replace("\r\n", "\n")
-        if body.body_only:
-            text = head_block(old) + text
-        return _save(doc, user, text, old)
+        with page_lock:
+            try:
+                old = docops.read_page(app.state.index.archive, doc)
+            except DocOpError as exc:
+                raise _op(exc) from exc
+            if body.base_version and body.base_version.lower() != _sha(old):
+                raise HTTPException(status_code=409, detail="page changed meanwhile")
+            text = body.text.replace("\r\n", "\n")
+            if body.body_only:
+                text = head_block(old) + text
+            return _save(doc, user, text, old)
 
     @app.post("/api/pages", tags=["write"], status_code=201)
     def page_create(body: PageIn, user: User = Depends(current_user)):
@@ -1883,13 +1961,14 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         doc = _writable_doc(doc_id, user)
         _free(doc, user)
         archive = app.state.index.archive
-        try:
-            before = docops.read_page(archive, doc) if doc["ext"] == "md" else ""
-            rel = docops.rename(archive, doc, body.title)
-            if read_head(before, "").id:
-                app.state.versions.save(read_head(before, "").id, before, user.display_name or user.name)
-        except (DocOpError, VersionError) as exc:
-            raise _op(exc) from exc
+        with page_lock:
+            try:
+                before = docops.read_page(archive, doc) if doc["ext"] == "md" else ""
+                rel = docops.rename(archive, doc, body.title)
+                if read_head(before, "").id:
+                    app.state.versions.save(read_head(before, "").id, before, user.display_name or user.name)
+            except (DocOpError, VersionError) as exc:
+                raise _op(exc) from exc
         result = _changed(user, rel, doc)
         updated = _relink(user, doc, rel) if rel != doc["path"] else 0
         return {**_doc_or_404(result["id"], user), "links_updated": updated}
@@ -1965,21 +2044,29 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         for rel in index.pages(writable):
             page = index.by_path(rel, writable)
             lock = page and app.state.locks.get(page["id"])
-            if not page or (lock and lock["holder"] != _holder(user)):
+            if not page:
                 continue
             try:
-                text = docops.read_page(archive, page)
-                new_text = links.remap(text, back.get(rel, rel), rel, old_prefix, new_prefix)
-                if new_text == text:
-                    continue
-                page_id = read_head(text, "").id
-                if page_id:
-                    app.state.versions.save(page_id, text, who)
-                docops.write_page(archive, page, new_text)
+                with page_lock:
+                    text = docops.read_page(archive, page)
+                    new_text = links.remap(text, back.get(rel, rel), rel, old_prefix, new_prefix)
+                    if lock and lock["holder"] != _holder(user):        # follows when the page is free again
+                        if new_text != text or app.state.later_links.waits(page["id"]):
+                            app.state.later_links.add(page["id"], "folder", old_prefix, new_prefix, who)
+                        continue
+                    if new_text == text:
+                        continue
+                    page_id = read_head(text, "").id
+                    if page_id:
+                        app.state.versions.save(page_id, text, who)
+                    docops.write_page(archive, page, new_text)
             except (DocOpError, VersionError):
                 log.exception("links in %s could not be corrected", rel)
                 continue
             index.refresh([rel], [])
+            after = index.by_path(rel, writable)
+            if after:
+                _carry_tags(page, after)
             changed += 1
         app.state.wake.set()
         return {"area": to_area, "folder": to_folder, "moved": len(moved), "links_updated": changed}
@@ -2183,6 +2270,7 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
             app.state.locks.release(doc["id"], _holder(user), force=force and user.is_admin)
         except Locked as exc:
             raise HTTPException(status_code=423, detail={"code": "locked", "by": exc.by}) from exc
+        catch_up_links()
         return {"ok": True}
 
     @app.get("/api/documents/{doc_id}/versions", tags=["write"])
@@ -2211,12 +2299,13 @@ def create_app(settings: Settings | None = None, background: bool = True) -> Fas
         """Make an earlier version the page again; what stands there now becomes a version itself."""
         doc = _writable_doc(doc_id, user, page=True)
         _free(doc, user)
-        try:
-            version = app.state.versions.read(doc["id"], v)
-            old = docops.read_page(app.state.index.archive, doc)
-        except (VersionError, DocOpError) as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        return _save(doc, user, version["text"], old)
+        with page_lock:
+            try:
+                version = app.state.versions.read(doc["id"], v)
+                old = docops.read_page(app.state.index.archive, doc)
+            except (VersionError, DocOpError) as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            return _save(doc, user, version["text"], old)
 
     # ------------------------------------------------------------ admin
 
