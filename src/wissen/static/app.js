@@ -803,6 +803,14 @@ const I18N = {
     "login.oidc": "Mit {name} anmelden",
     "login.oidc.unreachable": "{name} antwortet gerade nicht. Melde dich bitte hier mit Benutzer und Passwort an.",
     "login.oidc.noaccount": "Für dich gibt es hier noch kein Konto. Bitte wende dich an den Admin.",
+    "login.oidc.confirm": "Damit {name} mit deinem Konto verknüpft wird, melde dich bitte einmal mit Benutzer und Passwort an. Der Rest geht von allein.",
+    "err.damaged file": "Eine Datei der App ist beschädigt. Sie wurde nicht verändert, Einzelheiten stehen im Protokoll.",
+    "login.oidc.nopassword": "Bei {name} hat es geklappt, aber dein Konto hier gehört noch nicht dazu und hat kein Passwort. Bitte lass dir vom Admin eines geben und versuche es dann noch einmal.",
+    "err.an administrator needs a password before the provider changes": "Bitte gib zuerst einem Administrator ein Passwort. Sonst käme nach dem Wechsel des Anbieters niemand mehr hinein.",
+    "err.monthly limit must be 0 or more": "Das Monatslimit darf nicht negativ sein. 0 heißt: ohne Limit.",
+    "err.server address must start with http:// or https://": "Die Server-Adresse muss mit http:// oder https:// beginnen.",
+    "err.API key belongs to another provider or address": "Der API-Schlüssel gehört zu einem anderen Anbieter oder einer anderen Adresse. Bitte trag ihn für diesen Anbieter noch einmal ein.",
+    "err.field": "Das Feld „{field}“ wird so nicht angenommen: {why}",
     "login.oidc.denied": "Die Anmeldung bei {name} wurde abgebrochen.",
     "login.oidc.expired": "Die Anmeldung hat zu lange gedauert. Bitte noch einmal versuchen.",
     "login.oidc.failed": "Die Anmeldung über {name} hat nicht geklappt. Bitte noch einmal versuchen.",
@@ -835,6 +843,11 @@ const I18N = {
     "sec.when": "Melden bei",
     "sec.n.ext": "jeder Anmeldung von außen",
     "sec.n.lock": "gesperrtem Konto nach Fehlversuchen",
+    "sec.maps.title": "Karten",
+    "sec.maps.use": "Karten von OpenStreetMap laden",
+    "sec.maps.hint": "Gilt nur für OpenStreetMap, andere Seiten erfahren nichts. Öffnet jemand eine Karte, holt der Browser die Kartenbilder direkt bei OpenStreetMap. Dort sind dann die IP-Adresse, die Adresse dieser App und der Kartenausschnitt zu sehen, sonst nichts. Die Adresse der App verlangt OpenStreetMap, ohne sie gibt es dort keine Karte.",
+    "sec.maps.off": "Ausgeschaltet wird dort nichts angefragt: Markierungen bleiben, der Kartenhintergrund fehlt.",
+    "sec.maps.corner": "Kartenbilder sind ausgeschaltet (Einstellungen, Sicherheit)",
     "sec.n.2fa": "Änderungen am zweiten Faktor und benutzten Wiederherstellungscodes",
     "sec.test": "Testnachricht",
     "sec.test.ok": "Testnachricht verschickt.",
@@ -1694,6 +1707,14 @@ const I18N = {
     "login.oidc": "Sign in with {name}",
     "login.oidc.unreachable": "{name} is not answering right now. Please sign in here with user and password.",
     "login.oidc.noaccount": "There is no account for you here yet. Please ask the administrator.",
+    "login.oidc.confirm": "To link your account with {name}, please sign in once with user and password. The rest happens by itself.",
+    "err.damaged file": "One of the app’s files is damaged. It has been left as it is; the log has the details.",
+    "login.oidc.nopassword": "{name} knows you, but your account here is not linked yet and has no password. Please ask the administrator for one, then try again.",
+    "err.an administrator needs a password before the provider changes": "Please give an administrator a password first. Otherwise nobody could get in after the provider changes.",
+    "err.monthly limit must be 0 or more": "The monthly limit cannot be negative. 0 means no limit.",
+    "err.server address must start with http:// or https://": "The server address must start with http:// or https://.",
+    "err.API key belongs to another provider or address": "The API key belongs to another provider or address. Please enter it again for this one.",
+    "err.field": "The field “{field}” is not accepted: {why}",
     "login.oidc.denied": "Signing in with {name} was cancelled.",
     "login.oidc.expired": "Signing in took too long. Please try again.",
     "login.oidc.failed": "Signing in with {name} did not work. Please try again.",
@@ -1726,6 +1747,11 @@ const I18N = {
     "sec.when": "Notify on",
     "sec.n.ext": "every sign-in from outside",
     "sec.n.lock": "an account locked after failed attempts",
+    "sec.maps.title": "Maps",
+    "sec.maps.use": "Load maps from OpenStreetMap",
+    "sec.maps.hint": "Applies to OpenStreetMap only, other sites learn nothing. When someone opens a map, the browser gets the map pictures straight from OpenStreetMap, which then sees the IP address, the address of this app and the part of the map, nothing else. OpenStreetMap requires the address of the app and shows no map without it.",
+    "sec.maps.off": "Switched off, nothing is requested there: markers stay, the map background is missing.",
+    "sec.maps.corner": "Map pictures are switched off (Settings, Security)",
     "sec.n.2fa": "changes to the second factor and used recovery codes",
     "sec.test": "Test message",
     "sec.test.ok": "Test message sent.",
@@ -1852,7 +1878,10 @@ async function api(path, options = {}) {
     let detail = `${res.status} ${res.statusText}`;
     let info = null;
     try { detail = (await res.json()).detail || detail; } catch { /* keep */ }
-    if (detail && typeof detail === 'object') { info = detail; detail = detail.code || `${res.status}`; }
+    if (Array.isArray(detail)) {       // a field the server does not take: say which one
+      const f = detail[0] || {};
+      detail = t('err.field', { field: (f.loc || []).filter(x => typeof x === 'string' && x !== 'body').pop() || '?', why: f.msg || '' });
+    } else if (detail && typeof detail === 'object') { info = detail; detail = detail.code || `${res.status}`; }
     const err = new Error(detail);
     err.status = res.status;
     err.info = info;
@@ -3359,6 +3388,7 @@ async function loadSecurity() {
   $('sec-clear-token').hidden = !security.has_ntfy_token;
   $('sec-n-ext').checked = security.notify_external_login;
   $('sec-n-lock').checked = security.notify_lockout;
+  $('sec-maps').checked = State.me.osm_maps = security.osm_maps;
   $('sec-n-2fa').checked = security.notify_2fa_changes;
   $('oidc-on').checked = security.oidc_enabled;
   $('oidc-issuer').value = security.oidc_issuer;
@@ -3387,6 +3417,7 @@ async function saveSecurity(extra = {}) {
     ntfy_url: $('sec-url').value.trim(),
     notify_external_login: $('sec-n-ext').checked,
     notify_lockout: $('sec-n-lock').checked,
+    osm_maps: $('sec-maps').checked,
     notify_2fa_changes: $('sec-n-2fa').checked,
     oidc_enabled: $('oidc-on').checked,
     oidc_issuer: $('oidc-issuer').value.trim(),
@@ -3865,7 +3896,8 @@ async function testAI() {
   setMsg($('ai-msg'), t('ai.testing'), true);
   try {
     const r = await api('ai/test', { method: 'POST' });
-    setMsg($('ai-msg'), t('ai.test.ok', { model: r.model, seconds: r.seconds, text: r.text, cost: r.cost.toFixed(4) }), true);
+    setMsg($('ai-msg'), r.ok ? t('ai.test.ok', { model: r.model, seconds: r.seconds, text: r.text, cost: r.cost.toFixed(4) })
+      : errText(new Error(r.error)), r.ok);
     aiConfig = await api('ai');
     syncAIForm();
   } catch (e) {
@@ -3913,8 +3945,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!res.ok) {
       let detail = '';
       try { detail = (await res.json()).detail || ''; } catch { /* keep */ }
+      if (detail.code) detail = detail.code;
       const msg = {
-        'code required': 'login.need.code', 'invalid code': 'login.bad.code',
+        'damaged file': 'err.damaged file', 'code required': 'login.need.code', 'invalid code': 'login.bad.code',
         'second factor required outside': 'login.need.2fa', 'locked': 'login.locked',
       }[detail] || 'login.error';
       if (detail === 'code required' || detail === 'invalid code') {
@@ -3950,6 +3983,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!res.ok) {
       let detail = '';
       try { detail = (await res.json()).detail || ''; } catch { /* keep */ }
+      if (typeof detail !== 'string') detail = detail.code ? t('err.' + detail.code) : '';
       error.textContent = detail.startsWith('password too short') ? t('setup.short')
         : detail === 'invalid user name' ? t('setup.badname')
         : detail === 'first setup only from the home network' ? t('setup.outside')
@@ -4093,6 +4127,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     else if (State.selected) closePreview();
   });
 
+  // back from the provider, waiting for the password: also for somebody signed in already
+  if (new URLSearchParams(location.search).get('oidc') === 'confirm') { showLogin(); return; }
   try {
     await api('me');
     await showApp();
@@ -5148,7 +5184,7 @@ async function uploadAssets(files) {
       if (!res.ok) {
         let detail = `${res.status}`;
         try { detail = (await res.json()).detail || detail; } catch { /* keep */ }
-        throw new Error(detail);
+        throw new Error(detail.code || detail);
       }
       const { link } = await res.json();
       const label = (file.name || '').replace(/\.[^.]+$/, '').replace(/[\[\]]/g, '');
@@ -6796,9 +6832,7 @@ async function drawMaps(codes) {
     try { data = JSON.parse(fig.dataset.src); } catch { blockFailed(fig, 'page.mapError'); continue; }
     try {
       const map = L.map(fig, { scrollWheelZoom: false, worldCopyJump: true });
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
+      OsmMap.tiles(map, State.me.osm_maps, t('sec.maps.corner'));
       const layer = L.geoJSON(data, {
         onEachFeature(f, l) {
           const p = f.properties || {};

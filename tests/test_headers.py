@@ -25,3 +25,14 @@ def test_no_request_body_beyond_the_limit(settings):
             yield b" " * (1024 * 1024)
     assert client.post("/api/login", content=chunks(), headers={"Content-Type": "application/json"}).status_code == 413
     assert client.post("/api/login", json={"username": "oliver", "password": "geheim123"}).status_code == 200
+
+
+def test_maps_only_through_the_shared_file():
+    """fundament/maps.js names the address of the app to OpenStreetMap and follows the switch in the settings."""
+    from pathlib import Path
+
+    import wissen
+    static = Path(wissen.__file__).parent / "static"
+    scripts = "".join(p.read_text(encoding="utf-8") for p in static.glob("*.js"))
+    assert "L.tileLayer(" not in scripts and "OsmMap.tiles(" in scripts and "'no-referrer'" not in scripts
+    assert "fundament/maps.js" in (static / "index.html").read_text(encoding="utf-8")

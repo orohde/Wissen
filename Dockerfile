@@ -8,9 +8,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml VERSION README.md LICENSE ./
+COPY pakete/ pakete/
 COPY src/ src/
 COPY VERSION src/wissen/VERSION
-RUN pip install --no-cache-dir . && rm -rf src build
+RUN pip install --no-cache-dir ./pakete/*.whl . && rm -rf src build pakete
 
 ENV WISSEN_ARCHIVE=/wissen \
     WISSEN_DATA=/data \

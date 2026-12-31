@@ -5,9 +5,10 @@ import json
 
 from fastapi.testclient import TestClient
 
-from wissen.changes import Changes, topics_for
+from fundament.changes import Changes, topics_for
+from wissen.app import ROUTE_TOPICS
 
-from test_mcp import API, call
+from test_mcp import call
 from test_write import client, login  # noqa: F401  (fixture)
 
 
@@ -35,13 +36,13 @@ def _events(chunks: list[str]) -> list[tuple[str, dict]]:
 
 
 def test_topics_for_paths():
-    assert topics_for("/api/documents/abc/move") == ("docs",)
-    assert topics_for("/api/documents/abc/content") == ("docs",)
-    assert topics_for("/api/pages") == ("docs",)
-    assert topics_for("/api/inbox/k1/file") == ("inbox", "docs")
-    assert topics_for("/api/users") == ("settings",)
-    for quiet in ("/api/login", "/api/me/reading", "/api/mcp", "/api/ask", "/api/documents/abc/lock"):
-        assert topics_for(quiet) == ()
+    assert topics_for("/api/documents/abc/move", ROUTE_TOPICS) == ("docs",)
+    assert topics_for("/api/documents/abc/content", ROUTE_TOPICS) == ("docs",)
+    assert topics_for("/api/pages", ROUTE_TOPICS) == ("docs",)
+    assert topics_for("/api/inbox/k1/file", ROUTE_TOPICS) == ("inbox", "docs")
+    assert topics_for("/api/users", ROUTE_TOPICS) == ("settings",)
+    for quiet in ("/api/login", "/api/me/reading", "/api/mcp", "/api/ask"):
+        assert topics_for(quiet, ROUTE_TOPICS) == ()
 
 
 def test_since_and_gaps():
@@ -74,7 +75,7 @@ def test_stream_ends_on_shutdown():
     assert _events(_collect(changes, None, 100)) == [("hello", {})]
 
 
-def test_writes_are_reported(client: TestClient):
+def test_writes_are_reported(client: TestClient):  # noqa: F811
     changes = client.app.state.changes
     seq = changes.seq
     login(client)
@@ -90,7 +91,7 @@ def test_writes_are_reported(client: TestClient):
     assert changes.seq == seq                            # a refused write changed nothing
 
 
-def test_mcp_writes_are_reported(client: TestClient):
+def test_mcp_writes_are_reported(client: TestClient):  # noqa: F811
     app = client.app
     app.state.system.update({"mcp": True})
     changes = app.state.changes
@@ -102,5 +103,5 @@ def test_mcp_writes_are_reported(client: TestClient):
     assert [set(t) for _, t, _ in changes.since(seq)] == [{"docs"}]
 
 
-def test_events_need_a_login(client: TestClient):
+def test_events_need_a_login(client: TestClient):  # noqa: F811
     assert client.get("/api/events").status_code == 401

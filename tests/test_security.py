@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from wissen.app import create_app
 from wissen.config import Settings
-from wissen.security import Networks, totp_code, totp_match
+from fundament.security import Networks, totp_code, totp_match
 
 PUBLIC = {("GET", "/api/version"), ("POST", "/api/login"), ("POST", "/api/logout"),
           ("GET", "/api/setup"), ("POST", "/api/setup"),

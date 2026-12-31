@@ -17,14 +17,14 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
-import os
 import re
-import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from fundament.files import DamagedFile, lock_for, read_json, typed, write_json
 
 TIMEOUT = 15
 FREE_TYPES = ("text", "betrag", "datum", "zahl", "dauer")   # types a field outside a template may have
@@ -65,21 +65,20 @@ def _clean_url(url: str) -> str:
 class OrdnungService:
     def __init__(self, path: Path):
         self.path = path
-        self._lock = threading.Lock()
+        self._lock = lock_for(path)
 
     def load(self) -> OrdnungConfig:
+        return typed(OrdnungConfig, read_json(self.path) or {}, self.path)
+
+    def ready(self) -> bool:
+        """Set up? With a damaged file it is not; the settings page then says why."""
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return OrdnungConfig()
-        known = OrdnungConfig.__dataclass_fields__.keys()
-        return OrdnungConfig(**{k: v for k, v in raw.items() if k in known})
+            return self.load().public()["ready"]
+        except DamagedFile:
+            return False
 
     def _save(self, config: OrdnungConfig) -> None:
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(asdict(config), indent=1, ensure_ascii=False), encoding="utf-8")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, self.path)
+        write_json(self.path, asdict(config))
 
     def update(self, url: str | None = None, token: str | None = None, link: str | None = None,
                clear_token: bool = False, erinnern: str | None = None) -> OrdnungConfig:
@@ -242,11 +241,7 @@ class OrdnungService:
             return {}
 
     def _undo_write(self, data: dict) -> None:
-        path = self._undo_path()
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
+        write_json(self._undo_path(), data)
 
     def remember(self, person: str, what: str, changes: list[dict]) -> None:
         """changes: [{"dok", "titel", "feld", "label", "alt", "neu"}] – the person's last change."""
@@ -364,8 +359,5 @@ def remind(service: OrdnungService, push, sent_path: Path) -> int:
             sent.add(key)
             count += 1
     if count:
-        tmp = sent_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"gesendet": sorted(sent)[-2000:], "stand": _dt.date.today().isoformat()},
-                                  ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, sent_path)
+        write_json(sent_path, {"gesendet": sorted(sent)[-2000:], "stand": _dt.date.today().isoformat()})
     return count

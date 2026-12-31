@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from wissen.app import create_app
-from wissen.security import LoginGuard
+from fundament.security import LoginGuard
 
 
 @pytest.fixture

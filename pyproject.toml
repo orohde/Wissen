@@ -13,6 +13,7 @@ dependencies = [
     "pillow-heif>=0.18",
     "anthropic>=2.6",
     "segno>=1.6",
+    "fundament==2026.12.11",      # from pakete/, never from PyPI
 ]
 
 [project.optional-dependencies]

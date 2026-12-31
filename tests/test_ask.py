@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from wissen import ask
-from wissen.ai import AIError, Completion
+from fundament.ai import AIError, Completion
 from wissen.app import create_app
 from wissen.config import Settings
 

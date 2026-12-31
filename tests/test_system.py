@@ -1,6 +1,10 @@
 """Settings that moved from the environment into the app: background work, home network, first setup."""
 
 import dataclasses
+import os
+import subprocess
+import sys
+import time
 
 from fastapi.testclient import TestClient
 
@@ -78,3 +82,88 @@ def test_extractor_goes_to_worker_processes(settings: Settings, tmp_path):
     assert extractor.keywords == {"ocr": False, "lang": "eng", "max_ocr_pages": 5}
     app.state.index.scan()
     assert app.state.index.extract_pending(app.state.make_extractor(), workers=2) > 0
+
+
+def test_damaged_settings_are_said_and_kept(settings: Settings):
+    """A damaged file is no fresh installation: what was set must not be replaced by the defaults."""
+    c = admin(settings)
+    for name, address, change in (("system", "/api/system/settings", {"rescan_minutes": 7}),
+                                  ("ai", "/api/ai", {"monthly_limit_usd": 3}), ("storage", "/api/storage", {"trash_days": 0}),
+                                  ("dran", "/api/dran", {"list": "Haus"}), ("ordnung", "/api/ordnung", {"url": ""})):
+        path = settings.data / f"{name}.json"
+        assert c.put(address, json=change).status_code == 200, name
+        assert path.stat().st_mode & 0o777 == 0o600
+        path.write_text('{"mcp": tr')
+        for got in (c.get(address), c.put(address, json=change)):
+            assert got.status_code == 503 and got.json()["detail"] == {"code": "damaged file", "file": f"{name}.json"}
+        if name in ("dran", "ordnung"):          # the list of documents does not depend on these two
+            assert c.get("/api/status").json()[name] is False
+        assert path.read_text() == '{"mcp": tr'
+        path.unlink()
+
+
+def test_damaged_tags_are_not_overwritten(settings: Settings):
+    c = admin(settings)
+    c.app.state.index.scan()
+    doc = c.get("/api/documents").json()["items"][0]["id"]
+    (settings.data / "tags.json").write_text('{"docs": {"abc": ["Ha')
+    assert c.put(f"/api/documents/{doc}/tags", json={"tags": ["Neu"]}).status_code == 503
+    assert (settings.data / "tags.json").read_text() == '{"docs": {"abc": ["Ha'
+
+
+def test_a_wrong_field_saves_nothing(settings: Settings):
+    c = admin(settings)
+    c.put("/api/system/settings", json={"rescan_minutes": 7, "text_workers": 1})
+    assert c.put("/api/system/settings", json={"text_workers": 2, "rescan_minutes": 1441}).status_code == 400
+    assert c.get("/api/system/settings").json()["text_workers"] == 1
+    assert c.put("/api/me/prefs", json={"zoom": 120, "editor": "word"}).status_code == 400
+    got = c.get("/api/me/prefs").json()
+    assert (got["editor"], got["zoom"]) == ("source", 100)
+    assert c.put("/api/me/prefs", json={"editor": "rich"}).json()["editor"] == "rich"
+
+
+def test_unknown_and_wrong_entries_of_a_person_stay_harmless(settings: Settings):
+    import json
+    path = settings.data / "prefs.json"
+    path.write_text(json.dumps({"version": 1, "users": {
+        "oliver": {"shelves": "oliver", "pins": None, "reading": ["x"], "editor": 3, "later": {"a": 1}}}}))
+    c = admin(settings)
+    assert c.get("/api/me").json()["shelves"] == [] and c.get("/api/me/pins").status_code == 200
+    assert c.get("/api/me/reading").json() == {}
+    assert c.put("/api/me/shelf", json={"folder": "oliver", "shelf": True}).json() == {"shelves": ["oliver"]}
+    assert json.loads(path.read_text())["users"]["oliver"]["later"] == {"a": 1}      # from a newer version: kept
+
+
+def test_an_impossible_ntfy_address_does_not_stop_a_sign_in(settings: Settings):
+    import json
+    (settings.data / "security.json").write_text(json.dumps({"ntfy_url": "http://ntfy.example:x/t", "ntfy_token": "tk"}))
+    c = TestClient(create_app(settings, background=False), client=OUTSIDE)
+    assert c.post("/api/login", json={"username": "oliver", "password": "geheim123"}).status_code == 200
+
+
+def test_a_second_process_does_not_touch_the_index(tmp_path):
+    """Turned away before anything is opened: not one file appears."""
+    data, archive = tmp_path / "data", tmp_path / "archiv"
+    data.mkdir()
+    code = ("import fundament.files as f, sys; f.only_one_process(__import__('pathlib').Path(sys.argv[1]), wait=0); "
+            "print('da', flush=True); sys.stdin.read()")
+    first = subprocess.Popen([sys.executable, "-c", code, data], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        assert first.stdout.readline() == "da\n"
+        second = subprocess.Popen([sys.executable, "-m", "wissen"], stderr=subprocess.DEVNULL,
+                                  env={**os.environ, "WISSEN_DATA": str(data), "WISSEN_ARCHIVE": str(archive), "WISSEN_PORT": "0"})
+        time.sleep(4)                    # it waits up to 20 seconds for a predecessor to leave
+        assert second.poll() is None and [p.name for p in data.iterdir()] == [".lock"] and not archive.exists()
+        second.kill()
+        second.wait()
+    finally:
+        first.kill()
+        first.wait()
+
+
+def test_the_shared_menu_is_served(settings: Settings):
+    c = TestClient(create_app(settings, background=False))
+    page = c.get("/").text
+    assert "data-settings-menu" in page and page.index("fundament/menu.js") < page.index('src="app.js"')
+    for name in ("menu.js", "menu.css"):
+        assert c.get(f"/fundament/{name}").status_code == 200

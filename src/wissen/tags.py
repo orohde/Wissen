@@ -8,12 +8,11 @@ from the archive. (Tags a page names in its own head block are read from the fil
 
 from __future__ import annotations
 
-import json
-import os
 import re
-import threading
 from collections import Counter
 from pathlib import Path
+
+from fundament.files import judging, lock_for, read_json, write_json
 
 MAX_LEN = 40
 MAX_PER_DOC = 30
@@ -35,7 +34,7 @@ def clean(tag: str) -> str:
 class TagStore:
     def __init__(self, path: Path):
         self.path = path
-        self._lock = threading.Lock()
+        self._lock = lock_for(path)
         self._cache: tuple[int, dict[str, list[str]]] | None = None
 
     # ---------------------------------------------------------- persistence
@@ -47,16 +46,14 @@ class TagStore:
             return {}
         if self._cache and self._cache[0] == mtime:
             return self._cache[1]
-        raw = json.loads(self.path.read_text(encoding="utf-8"))
-        docs = {sha: list(tags) for sha, tags in raw.get("docs", {}).items() if tags}
+        with judging(self.path):
+            docs = {sha: [str(t) for t in tags] for sha, tags in (read_json(self.path) or {}).get("docs", {}).items() if tags}
         self._cache = (mtime, docs)
         return docs
 
     def _save(self, docs: dict[str, list[str]]) -> None:
         data = {"version": 1, "docs": {sha: tags for sha, tags in sorted(docs.items()) if tags}}
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.path)
+        write_json(self.path, data)
         self._cache = None
 
     # ---------------------------------------------------------------- read

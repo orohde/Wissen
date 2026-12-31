@@ -4,7 +4,6 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -82,7 +81,7 @@ def test_content_and_save_with_version(client: TestClient, settings: Settings):
     same = client.put("/api/documents/abc123def0/content", headers=API, json={"text": new}).json()
     assert same["saved"] is False
     versions = client.get("/api/documents/abc123def0/versions", headers=API).json()["items"]
-    assert len(versions) == 1 and versions[0]["by"] == "Bisheriger Schlüssel"
+    assert len(versions) == 1 and versions[0]["by"] == "Schlüssel aus der Umgebung"
     one = client.get(f"/api/documents/abc123def0/versions/{versions[0]['v']}", headers=API,
                      params={"compare": True}).json()
     assert one["text"] == PAGE and "-Erster Absatz mit Zitronensäure." in one["diff"]
@@ -279,7 +278,7 @@ def test_folder_delete_only_when_empty(client: TestClient, settings: Settings):
 
 
 def test_folder_move_takes_documents_and_links_along(client: TestClient, settings: Settings):
-    outside = client.post("/api/pages", headers=API, json={
+    client.post("/api/pages", headers=API, json={
         "area": "oliver", "folder": "Notizen", "title": "Übersicht",
         "text": "[Wasch](../Geräte/Waschmaschine-%20entkalken.md) [Web](https://example.org)\n"}).json()
     inside = settings.archive / "oliver/Geräte/Ohne Kopf.md"

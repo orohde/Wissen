@@ -9,13 +9,13 @@ What comes back regularly becomes a routine that counts from the day it was done
 from __future__ import annotations
 
 import json
-import os
 import re
-import threading
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from fundament.files import DamagedFile, lock_for, read_json, typed, write_json
 
 TIMEOUT = 15
 MAX_TASKS = 30
@@ -58,21 +58,20 @@ class DranConfig:
 class DranService:
     def __init__(self, path: Path):
         self.path = path
-        self._lock = threading.Lock()
+        self._lock = lock_for(path)
 
     def load(self) -> DranConfig:
+        return typed(DranConfig, read_json(self.path) or {}, self.path)
+
+    def ready(self) -> bool:
+        """Set up? With a damaged file it is not; the settings page then says why."""
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return DranConfig()
-        known = DranConfig.__dataclass_fields__.keys()
-        return DranConfig(**{k: v for k, v in raw.items() if k in known})
+            return self.load().public()["ready"]
+        except DamagedFile:
+            return False
 
     def _save(self, config: DranConfig) -> None:
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(asdict(config), indent=1, ensure_ascii=False), encoding="utf-8")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, self.path)
+        write_json(self.path, asdict(config))
 
     def update(self, url: str | None = None, token: str | None = None, who: str | None = None,
                clear_token: bool = False) -> DranConfig:

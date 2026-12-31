@@ -7,11 +7,11 @@ container (``/proc/self/mountinfo``) as starting points.
 
 from __future__ import annotations
 
-import json
 import os
-import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from fundament.files import lock_for, read_json, typed, write_json
 
 SYSTEM_MOUNTS = {"/", "/proc", "/sys", "/dev", "/dev/shm", "/dev/pts", "/dev/mqueue",
                  "/etc/hosts", "/etc/hostname", "/etc/resolv.conf", "/sys/fs/cgroup"}
@@ -66,24 +66,19 @@ class StorageService:
         self.hidden = {str(path.parent)}  # the app's own data folder is not offered
         self.default_archive = default_archive
         self.extra_roots = extra_roots or []
-        self._lock = threading.Lock()
+        self._lock = lock_for(path)
 
     # ------------------------------------------------------------- config
 
     def load(self) -> StorageConfig:
-        if not self.path.exists():
-            return StorageConfig(archive_path=str(self.default_archive))
-        raw = json.loads(self.path.read_text(encoding="utf-8"))
-        return StorageConfig(
-            archive_path=raw.get("archive_path") or str(self.default_archive),
-            area_labels=dict(raw.get("area_labels", {})),
-            trash_days=int(raw.get("trash_days", 30)),
-        )
+        """A damaged file is an error (:class:`~fundament.files.DamagedFile`): the defaults could mean another
+        archive folder and a trash that is emptied although somebody had switched that off."""
+        config = typed(StorageConfig, read_json(self.path) or {}, self.path)
+        config.archive_path = config.archive_path or str(self.default_archive)
+        return config
 
     def _save(self, config: StorageConfig) -> None:
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(asdict(config), indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.path)
+        write_json(self.path, asdict(config))
 
     def archive(self) -> Path:
         return Path(self.load().archive_path)

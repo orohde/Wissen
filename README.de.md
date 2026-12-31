@@ -41,6 +41,7 @@ Wissen! ist die Schwester von [Ordnung!](https://github.com/orohde/Ordnung) (Dok
 - **Lesebreite und Schriftgröße** per Schieber, je Konto gemerkt. Hell und dunkel.
 - **REST-API und MCP.** Alles, was die Oberfläche kann, geht auch per API (ausprobierbar unter `/api/docs`). Für KI-Assistenten gibt es einen MCP-Endpunkt unter `/api/mcp`. Wer mitbekommen will, was sich ändert, hört auf `/api/events` (Server-Sent Events, nur das Thema, nie der Inhalt) – so zieht auch die Oberfläche in jedem offenen Tab von selbst nach. Schlüssel legst du unter *Einstellungen → Verbindungen* an, nur lesend oder lesend und schreibend; ein lesender Schlüssel darf auch das Archiv fragen.
 - **Zweiter Faktor** für die Anmeldung, auf Wunsch Pflicht für den Zugang von außen.
+- **Karten nach Wahl.** Eine Karte auf einer Seite holt ihre Bilder bei OpenStreetMap. Dort sind dann die IP-Adresse, der Kartenausschnitt und die Adresse deines Wissen! zu sehen (OpenStreetMap verlangt sie und sperrt Karten ohne diese Angabe). Andere Seiten erfahren die Adresse nicht. *Einstellungen → Sicherheit → Karten von OpenStreetMap laden* schaltet das ab; Markierungen bleiben, der Hintergrund fehlt.
 - **Deine Farbe.** Jedes Konto wählt seine Akzentfarbe unter *Einstellungen → Allgemein* – Lagune als Vorgabe, neun weitere zur Wahl, gleich in allen Programmen der [Familien-Suite](https://worldgate.de/familie/).
 
 <table>
@@ -103,7 +104,7 @@ Einmal am Tag fragt Wissen! bei `version.worldgate.de`, ob es eine neue Version 
 
 ### Anmeldung von außen
 
-**Anmeldung über Pocket ID (oder einen anderen OpenID-Connect-Anbieter):** unter *Einstellungen → Sicherheit* Adresse, Client-ID und Secret eintragen und die dort angezeigte Rücksprungadresse (`https://<host>/api/oidc/callback`) beim Anbieter hinterlegen. Ein Konto mit gleichem Benutzernamen wird verknüpft; Unbekannte bekommen ein einfaches Konto ohne Bereiche oder – abschaltbar – gar keins. Benutzer und Passwort gehen immer weiter, so kommt man auch hinein, wenn der Anbieter ausfällt.
+**Anmeldung über Pocket ID (oder einen anderen OpenID-Connect-Anbieter):** unter *Einstellungen → Sicherheit* Adresse, Client-ID und Secret eintragen und die dort angezeigte Rücksprungadresse (`https://<host>/api/oidc/callback`) beim Anbieter hinterlegen. Ein Konto mit gleichem Benutzernamen wird verknüpft, das eines Administrators oder eines schon anderswo verknüpften erst, nachdem hier dessen Passwort eingegeben wurde. Unbekannte bekommen ein einfaches Konto ohne Bereiche oder – abschaltbar – gar keins. Benutzer und Passwort gehen immer weiter, so kommt man auch hinein, wenn der Anbieter ausfällt.
 
 Wissen! erkennt, ob eine Anmeldung aus dem Heimnetz oder von außen kommt, auch hinter einem Reverse Proxy. `X-Forwarded-For` zählt dabei nur, wenn die Verbindung von einem vertrauenswürdigen Proxy kommt (`WISSEN_TRUSTED_PROXIES`, sonst jede Adresse aus einem privaten Netz), und dann der rechte Eintrag, den nicht der Besucher selbst geschrieben hat. Unter *Einstellungen → Sicherheit* lässt sich der Zugang von außen auf Konten mit zweitem Faktor beschränken (Authenticator-App, dazu zehn einmalige Wiederherstellungscodes). Anmeldungen von außen, gesperrte Konten und Änderungen am zweiten Faktor meldet Wissen! auf Wunsch über [ntfy](https://ntfy.sh).
 
